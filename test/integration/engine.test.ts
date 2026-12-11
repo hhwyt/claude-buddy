@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { boundRig, rig } from '../helpers/rig';
-import { OTHER, RESIDENTIAL, TOKEN } from '../fakes/world.mjs';
+import { EXPIRES_ON, OTHER, RESIDENTIAL, TOKEN } from '../fakes/world.mjs';
 
 type Rig = Awaited<ReturnType<typeof rig>>;
 let r: Rig | null = null;
@@ -14,7 +14,7 @@ describe('engine: binding and setup', () => {
     r = await boundRig();
     expect((r as any).bound.lines.join('\n')).toContain(`已绑定订单 DJ0001-01：${RESIDENTIAL}`);
     const s = r.store.load();
-    expect(s).toMatchObject({ source: 'token', lockedIp: RESIDENTIAL, lockedZone: 'America/Los_Angeles', lockedCity: 'Los Angeles', lockedType: 'residential', expiresOn: '2026-12-08' });
+    expect(s).toMatchObject({ source: 'token', lockedIp: RESIDENTIAL, lockedZone: 'America/Los_Angeles', lockedCity: 'Los Angeles', lockedType: 'residential', expiresOn: EXPIRES_ON });
     expect(r.actions().filter(a => a.startsWith('prompt'))).toEqual(['prompt plain 订单号', 'prompt hidden 发货内容里「API 令牌」那一行冒号后面的内容']);
     const raw = fs.readFileSync(path.join(r.paths.buddyDir, 'state.json'), 'utf8');
     expect(raw).not.toContain(TOKEN);

@@ -13,6 +13,8 @@ export const OTHER = '198.51.100.77';
 export const DIRECT = '198.51.100.17';
 export const TOKEN = 'tok_fake_0123456789';
 export const ORDER = 'DJ0001-01';
+/** The order's expiry date, 30 days from today so the protect page never turns into 「IP 已到期」 as the calendar moves on */
+export const EXPIRES_ON = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 
 export function defaultState() {
   return {
@@ -20,7 +22,7 @@ export function defaultState() {
     group: { now: 'Claude-住宅', all: ['Claude-住宅', 'REJECT'] }, hasGroup: true, rulesLoaded: true, mode: 'rule', down: false,
     /** IP API answer for the order */
     order: { status: 'active', autoRenew: false, balance: 12, renewPrice: 28, orderUrl: 'https://shop.humanslive.ai/orders/DJ0001', renewUrl: 'https://shop.humanslive.ai/me/wallet',
-      proxies: [{ ip: RESIDENTIAL, portSocks: 50101, portHttp: 50100, login: 'hl_user', password: 'pw-secret-9', expiresAt: '2026-12-08T00:00:00Z' }] },
+      proxies: [{ ip: RESIDENTIAL, portSocks: 50101, portHttp: 50100, login: 'hl_user', password: 'pw-secret-9', expiresAt: `${EXPIRES_ON}T00:00:00Z` }] },
     purity: { type: 'residential', score: 8, broadcast: false, flags: [], asn: { number: 2914, name: 'NTT-LTD-2914 - NTT America, Inc.' },
       locations: [{ source: 'DB-IP', country: 'US', region: 'California', city: 'Los Angeles' }] },
     networkOk: true,
