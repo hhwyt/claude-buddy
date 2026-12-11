@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "latest": {
+    "version": "26.11.1",
+    "notes": "",
+    "macUrl": "https://github.com/hhwyt/claude-buddy-releases/releases/latest",
+    "winUrl": "https://github.com/hhwyt/claude-buddy-releases/releases/latest"
+  },
+  "minVersion": "0.0.0",
+  "community": {
+    "wechatQrUrl": "",
+    "xhsQrUrl": ""
+  },
+  "shop": {
+    "ip": "https://shop.humanslive.ai/products/us-static-ip-30d",
+    "kyc": "https://shop.humanslive.ai/products/claude-kyc",
+    "subs": "https://shop.humanslive.ai/categories/claude",
+    "renew": "https://shop.humanslive.ai/me/wallet",
+    "login": "https://shop.humanslive.ai/login"
+  },
+  "prompts": {
+    "setup": "请装上 ClaudeBuddy 的 skill：把 {skillDir} 链接到你的 skill 目录（Codex 是 {codexSkills}，Claude Code 是 {claudeSkills}）。装好后按这个 skill 帮我配好 ClaudeBuddy：让 Claude 只走我的美国住宅 IP，代理断了就连不上。\nClaudeBuddy：{repo}"
+  }
+}

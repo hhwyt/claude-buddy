@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClaudeBuddy 配色 5 版</title>
+<style>body{margin:0;background:#f3f2ef;font-family:-apple-system,"PingFang SC",sans-serif;color:#141413}h1{font-size:24px;margin:28px 32px 4px}.sub{margin:0 32px 20px;color:#6b6a66;font-size:14px}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:28px;padding:0 32px 40px}section h2{font-size:16px;margin:0 0 4px}section h2 span{display:inline-block;width:22px;color:#d97757}
+section p{margin:0 0 10px;font-size:13px;color:#6b6a66}.frame{width:100%;aspect-ratio:1000/680;overflow:hidden;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12),0 0 0 1px rgba(0,0,0,.06);background:#fff;position:relative}
+iframe{width:1000px;height:680px;border:0;transform-origin:0 0;position:absolute;left:0;top:0}a{display:inline-block;margin-top:8px;font-size:13px;color:#9e4527}</style></head>
+<body><h1>ClaudeBuddy 配色</h1><p class="sub">每一版都能直接点：侧栏切页面、点卡片、点续费</p><main><section><h2><span>0</span>Claude 克制</h2><p>照 Claude App：米白底、墨黑字、细线；正常状态不用颜色，橙色只在 logo 和主按钮</p><div class="frame"><iframe src="prototype-v2.html?theme=6&embed"></iframe></div>
+<a href="prototype-v2.html?theme=6" target="_blank">单独打开（带模拟控制条）</a></section><section><h2><span>1</span>墨黑</h2><p>正常用墨黑对勾，橙色只给品牌和按钮</p><div class="frame"><iframe src="prototype-v2.html?theme=1&embed" loading="lazy"></iframe></div>
+<a href="prototype-v2.html?theme=1" target="_blank">单独打开（带模拟控制条）</a></section><section><h2><span>2</span>鼠尾草 + 暖米</h2><p>低饱和的灰绿，配 Claude 米白底</p><div class="frame"><iframe src="prototype-v2.html?theme=2&embed" loading="lazy"></iframe></div>
+<a href="prototype-v2.html?theme=2" target="_blank">单独打开（带模拟控制条）</a></section><section><h2><span>3</span>石板青</h2><p>橙的互补色，压暗不抢眼</p><div class="frame"><iframe src="prototype-v2.html?theme=3&embed" loading="lazy"></iframe></div>
+<a href="prototype-v2.html?theme=3" target="_blank">单独打开（带模拟控制条）</a></section><section><h2><span>4</span>暖灰</h2><p>正常状态几乎不出声，只有出事才有颜色</p><div class="frame"><iframe src="prototype-v2.html?theme=4&embed" loading="lazy"></iframe></div>
+<a href="prototype-v2.html?theme=4" target="_blank">单独打开（带模拟控制条）</a></section><section><h2><span>5</span>海军蓝 + 暖米</h2><p>深蓝对勾，米白底</p><div class="frame"><iframe src="prototype-v2.html?theme=5&embed" loading="lazy"></iframe></div>
+<a href="prototype-v2.html?theme=5" target="_blank">单独打开（带模拟控制条）</a></section></main>
+<script>function fit(){document.querySelectorAll('.frame').forEach(f=>{f.querySelector('iframe').style.transform=`scale(${f.clientWidth/1000})`})}addEventListener('resize',fit);fit();</script></body></html>

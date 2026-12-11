@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClaudeBuddy 商城 5 版</title>
+<style>
+:root{
+  --bg:#fff;--side:#f9f8f6;--line:#ecebe8;--ink:#141413;--ink-2:#5f5e5a;--ink-3:#93918b;
+  --o:#d97757;--o-fill:#c15f3c;--o-deep:#9e4527;--o-bg:#faece6;--o-faint:#fdf6f3;
+  --card:#fff;--page:#efede9;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06);
+  --mono:"SF Mono",ui-monospace,Menlo,monospace;
+}
+:root[data-night]{
+  --bg:#1b1b1a;--side:#151514;--line:#2e2e2c;--ink:#ecebe8;--ink-2:#a9a8a3;--ink-3:#77766f;
+  --o:#e08a6a;--o-fill:#e08a6a;--o-deep:#f0a68a;--o-bg:rgba(224,138,106,.14);--o-faint:rgba(224,138,106,.07);
+  --card:#222221;--page:#0f0f0e;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink);letter-spacing:-.01em;-webkit-font-smoothing:antialiased;transition:background .3s}
+button{font:inherit;color:inherit;cursor:pointer;letter-spacing:inherit}
+.top{max-width:1100px;margin:22px auto 6px;padding:0 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top h1{font-size:20px;margin:0}
+.seg{display:inline-flex;background:var(--card);border-radius:999px;padding:3px;box-shadow:0 0 0 1px var(--line)}
+.seg button{border:0;background:none;padding:5px 14px;border-radius:999px;font-size:13px;color:var(--ink-2)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.ver{max-width:1100px;margin:26px auto 0;padding:0 20px}
+.ver h2{font-size:15px;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
+.ver h2 em{font-style:normal;font-family:var(--mono);color:var(--o);font-size:13px}
+.ver h2 span{font-weight:400;color:var(--ink-3);font-size:13px}
+
+/* 窗口外壳 */
+.win{height:560px;background:var(--bg);border-radius:12px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.07);display:grid;grid-template-columns:184px 1fr;position:relative;margin-bottom:12px}
+.side{background:var(--side);border-right:1px solid var(--line);padding:14px 10px}
+.lights{display:flex;gap:7px;padding:2px 6px 16px}.lights i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;padding:0 8px 16px}
+.brand img{width:22px;height:22px}
+.nav{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;font-size:14px;color:var(--ink-2)}
+.nav.on{background:rgba(127,127,127,.12);color:var(--ink);font-weight:500}
+.main{padding:30px 34px;overflow:auto;position:relative}
+.main h3{font-size:22px;margin:0 0 20px;font-weight:650}
+
+/* 右侧打开的网页 */
+.pane{position:absolute;top:0;right:0;bottom:0;width:58%;background:var(--bg);border-left:1px solid var(--line);box-shadow:-20px 0 40px rgba(0,0,0,.08);transform:translateX(102%);transition:transform .35s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;z-index:5}
+.pane.open{transform:none}
+.pane .bar{display:flex;gap:8px;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
+.pane .addr{flex:1;font:12px var(--mono);background:var(--side);border-radius:8px;padding:7px 10px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane .x{border:0;background:none;font-size:15px;color:var(--ink-3);width:28px;height:28px;border-radius:6px}
+.pane .x:hover{background:rgba(127,127,127,.12)}
+.pane .web{flex:1;display:grid;place-items:center;color:var(--ink-3);font-size:13px}
+.pane .web b{display:block;font-size:18px;color:var(--ink);margin-bottom:6px;text-align:center}
+
+.sub-link{margin-top:22px;border:0;background:none;padding:4px 0;font-size:13px;color:var(--ink-3)}
+.sub-link:hover{color:var(--ink)}
+
+/* ---------- 1 双图卡 ---------- */
+.v1 .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.v1 .card{position:relative;border:0;border-radius:18px;padding:0;text-align:left;background:var(--card);box-shadow:var(--shadow),0 0 0 1px var(--line);overflow:hidden;transition:transform .25s,box-shadow .25s}
+.v1 .card:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(0,0,0,.12),0 0 0 1px var(--line)}
+.v1 .art{height:200px;display:grid;place-items:center;position:relative;overflow:hidden}
+.v1 .art.ip{background:radial-gradient(120% 90% at 30% 20%,#f4c3ad 0,#d97757 45%,#9e4527 100%)}
+.v1 .art.kyc{background:radial-gradient(120% 90% at 70% 20%,#3b2a24 0,#241a16 60%,#141110 100%)}
+.v1 .art svg{width:120px;height:120px;transition:transform .4s}
+.v1 .card:hover .art svg{transform:scale(1.08) rotate(-3deg)}
+.v1 .body{padding:16px 18px 18px;display:flex;align-items:center;justify-content:space-between}
+.v1 .body b{font-size:17px}
+.v1 .go{width:32px;height:32px;border-radius:50%;background:var(--o-bg);color:var(--o-deep);display:grid;place-items:center;font-size:16px;transition:background .2s,color .2s}
+.v1 .card:hover .go{background:var(--o-fill);color:#fff}
+.v1 .chip{position:absolute;top:14px;left:14px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.92);color:#9e4527}
+
+/* ---------- 2 主推横幅 ---------- */
+.v2 .hero{width:100%;border:0;text-align:left;border-radius:20px;padding:28px 30px;color:#fff;position:relative;overflow:hidden;background:linear-gradient(120deg,#c15f3c 0%,#d97757 55%,#e9a183 100%);box-shadow:0 14px 34px rgba(193,95,60,.32);display:flex;align-items:center;gap:26px;transition:transform .25s}
+.v2 .hero:hover{transform:translateY(-3px)}
+.v2 .hero::after{content:"";position:absolute;right:-60px;top:-60px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.12)}
+.v2 .hero::before{content:"";position:absolute;right:60px;bottom:-90px;width:200px;height:200px;border-radius:50%;background:rgba(255,255,255,.08)}
+.v2 .hero svg{width:92px;height:92px;flex:none;position:relative;z-index:1}
+.v2 .hero .t{position:relative;z-index:1;flex:1}
+.v2 .hero small{font-size:12px;font-weight:600;letter-spacing:.12em;opacity:.85}
+.v2 .hero b{display:block;font-size:30px;font-weight:700;margin:4px 0 0;letter-spacing:-.02em}
+.v2 .hero .cta{position:relative;z-index:1;background:#fff;color:#9e4527;font-weight:600;font-size:14px;padding:10px 18px;border-radius:999px}
+.v2 .row{margin-top:16px;width:100%;border:0;text-align:left;display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line);transition:box-shadow .2s}
+.v2 .row:hover{box-shadow:0 0 0 1.5px var(--o)}
+.v2 .row .ic{width:48px;height:48px;border-radius:12px;background:var(--o-bg);display:grid;place-items:center}
+.v2 .row .ic svg{width:26px;height:26px}
+.v2 .row b{flex:1;font-size:16px}
+.v2 .row span{color:var(--ink-3)}
+
+/* ---------- 3 App 图标货架 ---------- */
+.v3 .shelf{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;max-width:640px}
+.v3 .tile{border:0;text-align:left;display:flex;align-items:center;gap:16px;padding:18px;border-radius:18px;background:var(--card);box-shadow:0 0 0 1px var(--line);transition:transform .2s,box-shadow .2s}
+.v3 .tile:hover{transform:translateY(-2px);box-shadow:var(--shadow),0 0 0 1px var(--line)}
+.v3 .appic{width:68px;height:68px;border-radius:17px;display:grid;place-items:center;flex:none;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1),0 6px 14px rgba(0,0,0,.12)}
+.v3 .appic.ip{background:linear-gradient(160deg,#eba98f,#c15f3c)}
+.v3 .appic.kyc{background:linear-gradient(160deg,#3a3a38,#121211)}
+.v3 .appic svg{width:38px;height:38px}
+.v3 .tile .n{flex:1}
+.v3 .tile .n b{display:block;font-size:16px}
+.v3 .tile .n span{font-size:12px;color:var(--ink-3)}
+.v3 .get{font-size:13px;font-weight:600;padding:6px 16px;border-radius:999px;background:var(--o-bg);color:var(--o-deep);transition:background .2s,color .2s}
+.v3 .tile:hover .get{background:var(--o-fill);color:#fff}
+.v3 .feat{margin-top:16px;max-width:640px;border:0;width:100%;text-align:left;border-radius:18px;overflow:hidden;background:var(--card);box-shadow:0 0 0 1px var(--line);display:grid;grid-template-columns:1.1fr 1fr}
+.v3 .feat .pic{background:linear-gradient(135deg,#141413,#3b2a24);display:grid;place-items:center;min-height:150px}
+.v3 .feat .pic svg{width:110px;height:110px}
+.v3 .feat .tx{padding:20px}
+.v3 .feat small{font-size:11px;color:var(--o-deep);font-weight:600;letter-spacing:.1em}
+.v3 .feat b{display:block;font-size:20px;margin:6px 0 14px}
+
+/* ---------- 4 硬核终端 ---------- */
+.v4 .main{background:var(--bg)}
+.v4 .term{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.v4 .slot{border:0;text-align:left;font-family:var(--mono);background:#121211;color:#e8e6e1;border-radius:12px;padding:0;overflow:hidden;position:relative;transition:transform .2s,box-shadow .2s;box-shadow:0 0 0 1px #2a2a28}
+.v4 .slot:hover{transform:translateY(-3px);box-shadow:0 0 0 1px #e08a6a,0 0 0 5px rgba(224,138,106,.15)}
+.v4 .slot .hd{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #2a2a28;font-size:11px;color:#77766f}
+.v4 .slot .hd i{font-style:normal;color:#e08a6a}
+.v4 .slot .scr{height:150px;display:grid;place-items:center;position:relative;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 4px)}
+.v4 .slot .scr svg{width:96px;height:96px}
+.v4 .slot .ft{padding:14px;display:flex;justify-content:space-between;align-items:center}
+.v4 .slot .ft b{font-size:16px;font-weight:600;letter-spacing:0}
+.v4 .slot .ft span{color:#e08a6a;font-size:13px}
+.v4 .blink{animation:bl 1s steps(1) infinite}@keyframes bl{50%{opacity:0}}
+.v4 .sub-link{font-family:var(--mono);font-size:12px}
+
+/* ---------- 5 便当格 ---------- */
+.v5 .bento{display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:180px 150px;gap:14px}
+.v5 .b{border:0;text-align:left;border-radius:20px;padding:22px;position:relative;overflow:hidden;transition:transform .25s}
+.v5 .b:hover{transform:scale(1.015)}
+.v5 .b.kyc{grid-row:span 2;background:#141413;color:#fff;display:flex;flex-direction:column;justify-content:flex-end}
+.v5 .b.kyc svg.big{position:absolute;right:-20px;top:20px;width:230px;height:230px;opacity:.95;transition:transform .5s}
+.v5 .b.kyc:hover svg.big{transform:rotate(-6deg) translateY(-6px)}
+.v5 .b.kyc b{font-size:28px;font-weight:700;position:relative}
+.v5 .b.kyc .cta{position:relative;margin-top:14px;align-self:flex-start;background:#d97757;color:#fff;font-weight:600;font-size:13px;padding:9px 16px;border-radius:999px}
+.v5 .b.ip{background:linear-gradient(140deg,#f6d3c4,#e9a183);color:#3a1e12}
+.v5 .b.ip svg{position:absolute;right:14px;bottom:10px;width:120px;height:120px;transition:transform .5s}
+.v5 .b.ip:hover svg{transform:rotate(20deg)}
+.v5 .b.ip b{font-size:22px;font-weight:700}
+.v5 .b.sub{background:var(--card);box-shadow:0 0 0 1px var(--line);display:flex;align-items:flex-end;justify-content:space-between}
+.v5 .b.sub b{font-size:15px;font-weight:500;color:var(--ink-2)}
+.v5 .b.sub span{font-size:18px;color:var(--ink-3)}
+.v5 .lbl{font-size:11px;font-weight:600;letter-spacing:.12em;opacity:.7;position:relative}
+:root[data-night] .v5 .b.kyc{background:#2a2523}
+:root[data-night] .v5 .b.ip{background:linear-gradient(140deg,#5a3426,#c15f3c);color:#fff}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>商城 · 5 版</h1>
+  <span class="seg" id="mode"><button data-m="day" class="on">白天</button><button data-m="night">晚上</button></span>
+</div>
+
+<!-- 可复用的图形 -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="globe" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="44" fill="none" stroke="currentColor" stroke-width="3"/>
+      <ellipse cx="60" cy="60" rx="18" ry="44" fill="none" stroke="currentColor" stroke-width="2.4"/>
+      <path d="M16 60h88M22 38h76M22 82h76" fill="none" stroke="currentColor" stroke-width="2.4"/>
+      <path d="M82 20c-9 0-16 7-16 16 0 12 16 26 16 26s16-14 16-26c0-9-7-16-16-16z" fill="#fff" stroke="currentColor" stroke-width="2.6"/>
+      <circle cx="82" cy="36" r="5.5" fill="currentColor"/>
+    </symbol>
+    <symbol id="idcard" viewBox="0 0 120 120">
+      <rect x="14" y="26" width="92" height="64" rx="9" fill="none" stroke="currentColor" stroke-width="3"/>
+      <circle cx="40" cy="52" r="10" fill="none" stroke="currentColor" stroke-width="2.6"/>
+      <path d="M24 78c3-8 9-12 16-12s13 4 16 12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M64 48h28M64 60h20M64 72h24" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="94" cy="88" r="16" fill="#d97757" stroke="#fff" stroke-width="3"/>
+      <path d="M87 88l5 5 9-10" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="list"></div>
+
+<script>
+const IP_URL = 'https://shop.humanslive.ai/products/us-static-ip-30d';
+const KYC_URL = 'https://shop.humanslive.ai/products/claude-kyc';
+const SUB_URL = 'https://shop.humanslive.ai/categories/claude';
+const g = (id, color, cls = '') => `<svg class="${cls}" style="color:${color}"><use href="#${id}"/></svg>`;
+
+const V = [
+  { n: '双图卡', d: '两个产品并排，大插画，悬停上浮',
+    body: () => `<div class="grid">
+      <button class="card" data-u="${IP_URL}"><div class="art ip">${g('globe', '#fff')}</div><div class="body"><b>住宅 IP</b><span class="go">→</span></div></button>
+      <button class="card" data-u="${KYC_URL}"><span class="chip">新</span><div class="art kyc">${g('idcard', '#f0e6e0')}</div><div class="body"><b>Claude KYC</b><span class="go">→</span></div></button>
+    </div><button class="sub-link" data-u="${SUB_URL}">Claude 官方订阅 ›</button>` },
+  { n: '主推横幅', d: 'KYC 做成橙色大横幅，住宅 IP 一行卡片',
+    body: () => `<button class="hero" data-u="${KYC_URL}">${g('idcard', '#fff')}<div class="t"><small>新上架</small><b>Claude KYC</b></div><span class="cta">去购买 →</span></button>
+      <button class="row" data-u="${IP_URL}"><span class="ic">${g('globe', 'var(--o-deep)')}</span><b>住宅 IP</b><span>›</span></button>
+      <button class="sub-link" data-u="${SUB_URL}">Claude 官方订阅 ›</button>` },
+  { n: 'App 图标货架', d: '像 App Store：大图标 + 「购买」胶囊，下面一张 KYC 专题卡',
+    body: () => `<div class="shelf">
+      <button class="tile" data-u="${IP_URL}"><span class="appic ip">${g('globe', '#fff')}</span><span class="n"><b>住宅 IP</b><span>美国静态</span></span><span class="get">购买</span></button>
+      <button class="tile" data-u="${KYC_URL}"><span class="appic kyc">${g('idcard', '#f0e6e0')}</span><span class="n"><b>Claude KYC</b><span>新上架</span></span><span class="get">购买</span></button>
+    </div>
+    <button class="feat" data-u="${KYC_URL}"><span class="pic">${g('idcard', '#f0e6e0')}</span><span class="tx"><small>今日推荐</small><b>Claude KYC</b><span class="get">去看看</span></span></button>
+    <button class="sub-link" data-u="${SUB_URL}">Claude 官方订阅 ›</button>` },
+  { n: '硬核终端', d: '和保护页的雷达同一风格：等宽字体、黑色屏幕、扫描线',
+    body: () => `<div class="term">
+      <button class="slot" data-u="${IP_URL}"><div class="hd"><span>SKU/01</span><i>● 在售</i></div><div class="scr">${g('globe', '#e08a6a')}</div><div class="ft"><b>住宅 IP</b><span>购买<span class="blink">_</span></span></div></button>
+      <button class="slot" data-u="${KYC_URL}"><div class="hd"><span>SKU/02</span><i>● 新</i></div><div class="scr">${g('idcard', '#e8e6e1')}</div><div class="ft"><b>Claude KYC</b><span>购买<span class="blink">_</span></span></div></button>
+    </div><button class="sub-link" data-u="${SUB_URL}">&gt; Claude 官方订阅</button>` },
+  { n: '便当格', d: 'KYC 占左边一整格黑底大图，住宅 IP 暖橙格，订阅小格',
+    body: () => `<div class="bento">
+      <button class="b kyc" data-u="${KYC_URL}">${g('idcard', '#f0e6e0', 'big')}<span class="lbl">新上架</span><b>Claude KYC</b><span class="cta">去购买 →</span></button>
+      <button class="b ip" data-u="${IP_URL}"><span class="lbl">美国静态</span><b>住宅 IP</b>${g('globe', '#9e4527')}</button>
+      <button class="b sub" data-u="${SUB_URL}"><b>Claude 官方订阅</b><span>›</span></button>
+    </div>` },
+];
+
+const shell = (v, i) => `<section class="ver v${i + 1}">
+  <h2><em>0${i + 1}</em>${v.n}<span>${v.d}</span></h2>
+  <div class="win">
+    <aside class="side"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="brand"><img src="assets/icon.svg" alt="">ClaudeBuddy</div>
+      <button class="nav">保护</button><button class="nav">工具</button><button class="nav on">商城</button><button class="nav">社群</button><button class="nav">设置</button>
+    </aside>
+    <main class="main"><h3>商城</h3>${v.body()}</main>
+    <div class="pane"><div class="bar"><span class="addr"></span><button class="x" aria-label="关闭">✕</button></div><div class="web"><div><b></b>HumansLive 商品页</div></div></div>
+  </div></section>`;
+
+document.getElementById('list').innerHTML = V.map(shell).join('');
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-u]');
+  const win = e.target.closest('.win');
+  if (t && win) {
+    const p = win.querySelector('.pane');
+    p.querySelector('.addr').textContent = t.dataset.u;
+    p.querySelector('.web b').textContent = t.dataset.u.includes('kyc') ? 'Claude KYC' : t.dataset.u.includes('ip') ? '住宅 IP' : 'Claude 官方订阅';
+    p.classList.add('open');
+    return;
+  }
+  if (e.target.closest('.pane .x')) e.target.closest('.pane').classList.remove('open');
+  const m = e.target.closest('[data-m]');
+  if (m) {
+    document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b === m));
+    document.documentElement.toggleAttribute('data-night', m.dataset.m === 'night');
+  }
+});
+</script>
+</body>
+</html>

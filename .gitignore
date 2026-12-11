@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+dist/
+ui/build/
+release/
+coverage/
+test-results/
+playwright-report/
+
+# Remote-config signing key: only on the site owner's computer (~/.claudebuddy/), never in the repo
+*.pem
+*.key
+remote-config-ed25519*
+
+# Working notes, logs and real-machine screenshots from development: kept locally, never committed
+.ai/
+test/real/out/

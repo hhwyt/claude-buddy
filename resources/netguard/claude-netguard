@@ -1,0 +1,641 @@
+#!/usr/bin/osascript -l JavaScript
+/*
+claude-netguard: configure LuLu so Claude processes can only reach loopback and Clash fake-ip.
+
+Every process signed by Anthropic (Team ID Q6L2SF6YDW) gets two LuLu rules:
+  allow  ALLOWED_ENDPOINT_REGEX : any port   (loopback proxy port, TUN fake-ip)
+  block  *                      : any port
+LuLu prefers a partial (address-only) match over a '*:*' match, so the allow rule wins
+for loopback / fake-ip and everything else is dropped. Clash down => nothing reachable.
+
+Rules are written straight into LuLu's NSKeyedArchiver file and the LuLu extension is
+restarted so it reloads them. Requires LuLu 4.x.
+
+Written in JavaScript for Automation so it runs on a stock Mac: no Python, no Xcode
+command line tools. The binary plist is edited through `plutil -convert xml1`, which keeps
+NSKeyedArchiver UIDs as <dict><key>CF$UID</key><integer>n</integer></dict>.
+
+Testing: CLAUDE_NETGUARD_RULES=<copy of rules.plist> edits that file only (no root, no
+LuLu checks, no extension restart).
+*/
+
+ObjC.import('Foundation')
+ObjC.import('stdlib')
+
+const ANTHROPIC_TEAM_ID = 'Q6L2SF6YDW'
+const ANTHROPIC_LEAF_AUTHORITY = 'Developer ID Application: Anthropic PBC (Q6L2SF6YDW)'
+const CLAUDE_CODE_SIGNING_ID = 'com.anthropic.claude-code'
+const CLAUDE_APP_PATH = '/Applications/Claude.app'
+const LULU_APP_PATH = '/Applications/LuLu.app'
+const LULU_EXTENSION_ID = 'com.objective-see.lulu.extension'
+const LULU_INSTALL_DIRECTORY = '/Library/Objective-See/LuLu'
+const LULU_DEFAULT_PREFERENCES_PATH = LULU_INSTALL_DIRECTORY + '/preferences.plist'
+
+// Loopback (local Clash proxy port) and Clash fake-ip 198.18.0.0/15. Doubles as the marker
+// that identifies the rules this tool owns.
+const ALLOWED_ENDPOINT_REGEX = '^(localhost|127(\\.[0-9]{1,3}){3}|::1|198\\.1[89](\\.[0-9]{1,3}){2})$'
+
+const RULE_ACTION_BLOCK = 0
+const RULE_ACTION_ALLOW = 1
+const RULE_TYPE_USER = 3
+const SIGNER_DEVELOPER_ID = 3
+const APPLE_EPOCH_OFFSET = 978307200 // NSDate counts from 2001-01-01
+const ENDPOINT_TYPE_EXACT = 0 // LuLu 4.x EndpointType
+const ENDPOINT_TYPE_REGEX = 1
+const MINIMUM_LULU_MAJOR_VERSION = 4 // 3.x stops filtering whenever its menu-bar app is not connected
+
+const app = Application.currentApplication()
+app.includeStandardAdditions = true
+const fileManager = $.NSFileManager.defaultManager
+const TEST_RULES_PATH = environment('CLAUDE_NETGUARD_RULES')
+
+// ---------- small helpers ----------
+
+class Exit extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+function fail(message) {
+  throw new Exit(1, message)
+}
+
+function print(text) {
+  $.NSFileHandle.fileHandleWithStandardOutput.writeData($(text + '\n').dataUsingEncoding($.NSUTF8StringEncoding))
+}
+
+function printError(text) {
+  $.NSFileHandle.fileHandleWithStandardError.writeData($(text + '\n').dataUsingEncoding($.NSUTF8StringEncoding))
+}
+
+function environment(name) {
+  const value = $.NSProcessInfo.processInfo.environment.objectForKey(name)
+  return value.isNil() ? null : value.js
+}
+
+function quote(text) {
+  return "'" + String(text).replace(/'/g, "'\\''") + "'"
+}
+
+/** stdout of a shell command, or null if it exits non-zero. */
+function shell(command) {
+  try {
+    return app.doShellScript(command, { alteringLineEndings: false })
+  } catch (error) {
+    return null
+  }
+}
+
+function exists(path) {
+  return fileManager.fileExistsAtPath(path)
+}
+
+function isDirectory(path) {
+  const flag = Ref()
+  return fileManager.fileExistsAtPathIsDirectory(path, flag) && flag[0]
+}
+
+function isSymlink(path) {
+  const attributes = fileManager.attributesOfItemAtPathError(path, null)
+  return !attributes.isNil() && attributes.objectForKey('NSFileType').js === 'NSFileTypeSymbolicLink'
+}
+
+function realPath(path) {
+  return $(path).stringByResolvingSymlinksInPath.js
+}
+
+/** Every file below a directory (like os.walk), as absolute paths. */
+function filesUnder(directory) {
+  if (!isDirectory(directory)) return []
+  const relative = fileManager.subpathsOfDirectoryAtPathError(directory, null)
+  return relative.isNil() ? [] : relative.js.map((name) => directory + '/' + name.js).filter((path) => !isDirectory(path))
+}
+
+function plistValue(path, key) {
+  return shell(`/usr/bin/plutil -extract ${quote(key)} raw -o - ${quote(path)} 2>/dev/null`)
+}
+
+function isRoot() {
+  return shell('/usr/bin/id -u') === '0'
+}
+
+// ---------- discovering Claude processes ----------
+
+/** {id, team, authorities} from codesign, or null if unsigned. */
+function signingInfo(path) {
+  const output = shell(`/usr/bin/codesign -dvv ${quote(path)} 2>&1`) || ''
+  const info = { id: null, team: null, authorities: [] }
+  for (const line of output.split('\n')) {
+    const index = line.indexOf('=')
+    if (index < 0) continue
+    const key = line.slice(0, index)
+    const value = line.slice(index + 1)
+    if (key === 'Identifier') info.id = value
+    else if (key === 'TeamIdentifier') info.team = value
+    else if (key === 'Authority') info.authorities.push(value)
+  }
+  return info.id ? info : null
+}
+
+function userHome() {
+  // Under sudo / an admin prompt, look in the logged-in user's home, not root's.
+  if (!isRoot()) return $.NSHomeDirectory().js
+  const user = shell('/usr/bin/stat -f %Su /dev/console').trim()
+  return $.NSHomeDirectoryForUser(user).js
+}
+
+function claudeCodePaths() {
+  const home = userHome()
+  let candidates = [
+    home + '/.local/share/claude/ClaudeCode.app/Contents/MacOS/claude',
+    home + '/.local/bin/claude',
+    '/opt/homebrew/bin/claude',
+    '/usr/local/bin/claude',
+  ]
+  const versionsDirectory = home + '/.local/share/claude/versions'
+  if (isDirectory(versionsDirectory)) {
+    const names = fileManager.contentsOfDirectoryAtPathError(versionsDirectory, null).js.map((name) => name.js).sort()
+    candidates = candidates.concat(names.map((name) => versionsDirectory + '/' + name))
+  }
+  // Claude desktop downloads its own Claude Code: .../Claude/claude-code/<version>/<hash>/claude.app
+  const desktopClaudeCode = home + '/Library/Application Support/Claude/claude-code'
+  candidates = candidates.concat(filesUnder(desktopClaudeCode).filter((path) => /\/Contents\/MacOS\/[^/]+$/.test(path)))
+  return candidates.filter(exists).map(realPath)
+}
+
+/** {signing id: {path, authorities}} for every Anthropic-signed executable. */
+function discoverClaudeProcesses() {
+  const paths = filesUnder(CLAUDE_APP_PATH).concat(claudeCodePaths())
+  const processes = {}
+  for (const path of paths) {
+    if (isSymlink(path) || !fileManager.isExecutableFileAtPath(path)) continue
+    const info = signingInfo(path)
+    if (!info || info.team !== ANTHROPIC_TEAM_ID || !info.authorities.length) continue
+    if (info.authorities[0] !== ANTHROPIC_LEAF_AUTHORITY) continue
+    if (!(info.id in processes)) processes[info.id] = { path, authorities: info.authorities }
+  }
+  // Claude Code may be installed later (or by the desktop app); its key does not depend on path.
+  if (!(CLAUDE_CODE_SIGNING_ID in processes)) {
+    const reference = Object.values(processes)[0]
+    processes[CLAUDE_CODE_SIGNING_ID] = {
+      path: 'claude',
+      authorities: reference ? reference.authorities
+        : [ANTHROPIC_LEAF_AUTHORITY, 'Developer ID Certification Authority', 'Apple Root CA'],
+    }
+  }
+  return processes
+}
+
+function luluKey(signingId) {
+  return `${signingId}:${ANTHROPIC_LEAF_AUTHORITY}`
+}
+
+function csInfo(signingId, authorities) {
+  return {
+    signatureAuthorities: authorities,
+    signatureIdentifier: signingId,
+    signatureSigner: SIGNER_DEVELOPER_ID,
+    signatureStatus: 0,
+  }
+}
+
+// ---------- plist XML <-> nodes ----------
+// A node is {t: 'dict', keys, values} | {t: 'array', items} | {t: <scalar tag>, v: text}.
+// A UID is the dict {CF$UID: integer}, exactly as plutil writes it.
+
+function parseNode(element) {
+  const tag = element.name.js
+  const children = () => {
+    const list = element.children
+    return list.isNil() ? [] : list.js.filter((child) => child.kind === $.NSXMLElementKind)
+  }
+  if (tag === 'dict') {
+    const nodes = children()
+    const keys = []
+    const values = []
+    for (let i = 0; i < nodes.length; i += 2) {
+      keys.push(nodes[i].stringValue.js)
+      values.push(parseNode(nodes[i + 1]))
+    }
+    return { t: 'dict', keys, values }
+  }
+  if (tag === 'array') return { t: 'array', items: children().map(parseNode) }
+  if (tag === 'true' || tag === 'false') return { t: tag }
+  return { t: tag, v: element.stringValue.js }
+}
+
+function escapeXml(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+function writeNode(node, out) {
+  if (node.t === 'dict') {
+    out.push('<dict>')
+    node.keys.forEach((key, i) => {
+      out.push(`<key>${escapeXml(key)}</key>`)
+      writeNode(node.values[i], out)
+    })
+    out.push('</dict>')
+  } else if (node.t === 'array') {
+    out.push('<array>')
+    node.items.forEach((item) => writeNode(item, out))
+    out.push('</array>')
+  } else if (node.t === 'true' || node.t === 'false') {
+    out.push(`<${node.t}/>`)
+  } else {
+    out.push(`<${node.t}>${escapeXml(node.v)}</${node.t}>`)
+  }
+}
+
+function field(dictNode, key) {
+  const index = dictNode.keys.indexOf(key)
+  return index < 0 ? undefined : dictNode.values[index]
+}
+
+function isUid(node) {
+  return node && node.t === 'dict' && node.keys.length === 1 && node.keys[0] === 'CF$UID'
+}
+
+function uid(index) {
+  return { t: 'dict', keys: ['CF$UID'], values: [{ t: 'integer', v: String(index) }] }
+}
+
+function uidIndex(node) {
+  return Number(node.values[0].v)
+}
+
+// ---------- reading / writing LuLu's NSKeyedArchiver rules file ----------
+
+/** Minimal in-place editor for LuLu's rules.plist (root: NSMutableDictionary key -> entry). */
+class RulesArchive {
+  constructor(path) {
+    const xml = shell(`/usr/bin/plutil -convert xml1 -o - ${quote(path)}`)
+    if (xml === null) fail(`读不了规则文件：${path}`)
+    const document = $.NSXMLDocument.alloc.initWithXMLStringOptionsError(xml, 0, null)
+    this.archive = parseNode(document.rootElement.children.js.find((child) => child.kind === $.NSXMLElementKind))
+    this.objects = field(this.archive, '$objects').items
+    this.root = this.objects[uidIndex(field(field(this.archive, '$top'), 'root'))]
+  }
+
+  resolve(node) {
+    if (isUid(node)) node = this.objects[uidIndex(node)]
+    if (node.t === 'dict') {
+      if (node.keys.includes('NS.keys')) {
+        const result = {}
+        field(node, 'NS.keys').items.forEach((key, i) => {
+          result[this.resolve(key)] = this.resolve(field(node, 'NS.objects').items[i])
+        })
+        return result
+      }
+      if (node.keys.includes('NS.objects')) return field(node, 'NS.objects').items.map((item) => this.resolve(item))
+      if (node.keys.includes('NS.time')) return Number(field(node, 'NS.time').v)
+      const result = {}
+      node.keys.forEach((key, i) => {
+        if (key !== '$class') result[key] = this.resolve(node.values[i])
+      })
+      return result
+    }
+    if (node.t === 'array') return node.items.map((item) => this.resolve(item))
+    if (node.t === 'integer' || node.t === 'real') return Number(node.v)
+    if (node.t === 'true' || node.t === 'false') return node.t === 'true'
+    return node.v === '$null' ? null : node.v
+  }
+
+  /** [[key, entry UID node]] in file order. */
+  entries() {
+    const keys = field(this.root, 'NS.keys').items
+    const values = field(this.root, 'NS.objects').items
+    return keys.map((key, i) => [this.resolve(key), values[i]])
+  }
+
+  rulesOf(key) {
+    const entry = this.entries().find(([name]) => name === key)
+    return entry ? this.resolve(entry[1]).rules || [] : []
+  }
+
+  remove(keys) {
+    const kept = this.entries().map(([name], i) => i).filter((i) => !keys.has(this.resolve(field(this.root, 'NS.keys').items[i])))
+    const keyItems = field(this.root, 'NS.keys').items
+    const valueItems = field(this.root, 'NS.objects').items
+    field(this.root, 'NS.keys').items = kept.map((i) => keyItems[i])
+    field(this.root, 'NS.objects').items = kept.map((i) => valueItems[i])
+  }
+
+  addObject(node) {
+    this.objects.push(node)
+    return uid(this.objects.length - 1)
+  }
+
+  classUid(name, hierarchy) {
+    const index = this.objects.findIndex((node) => node.t === 'dict' && field(node, '$classname') && field(node, '$classname').v === name)
+    if (index >= 0) return uid(index)
+    return this.addObject({
+      t: 'dict', keys: ['$classes', '$classname'],
+      values: [{ t: 'array', items: hierarchy.map((v) => ({ t: 'string', v })) }, { t: 'string', v: name }],
+    })
+  }
+
+  archived(keys, values, className, hierarchy) {
+    return { t: 'dict', keys: keys.concat(['$class']), values: values.concat([this.classUid(className, hierarchy)]) }
+  }
+
+  /** Encode null / string / integer / array / object, {set: [...]} and {date: seconds}. */
+  encode(value) {
+    if (value === null) return uid(0) // '$null'
+    if (typeof value === 'string') return this.addObject({ t: 'string', v: value })
+    if (typeof value === 'number') return this.addObject({ t: 'integer', v: String(value) })
+    if (Array.isArray(value)) {
+      const items = value.map((v) => this.encode(v))
+      return this.addObject(this.archived(['NS.objects'], [{ t: 'array', items }], 'NSMutableArray', ['NSMutableArray', 'NSArray', 'NSObject']))
+    }
+    if (value.set) {
+      const items = value.set.map((v) => this.encode(v))
+      return this.addObject(this.archived(['NS.objects'], [{ t: 'array', items }], 'NSMutableSet', ['NSMutableSet', 'NSSet', 'NSObject']))
+    }
+    if (value.date !== undefined) {
+      return this.addObject(this.archived(['NS.time'], [{ t: 'real', v: String(value.date) }], 'NSDate', ['NSDate', 'NSObject']))
+    }
+    const keys = Object.keys(value).map((k) => this.encode(k))
+    const items = Object.values(value).map((v) => this.encode(v))
+    return this.addObject(this.archived(['NS.keys', 'NS.objects'], [{ t: 'array', items: keys }, { t: 'array', items }],
+      'NSMutableDictionary', ['NSMutableDictionary', 'NSDictionary', 'NSObject']))
+  }
+
+  encodeRule(key, path, csinfo, endpointAddr, action, endpointType) {
+    const fields = {
+      key: this.encode(key),
+      uuid: this.encode($.NSUUID.UUID.UUIDString.js),
+      pid: this.encode(null),
+      path: this.encode(path),
+      name: this.encode('Claude'),
+      csInfo: this.encode(csinfo),
+      endpointAddr: this.encode(endpointAddr),
+      endpointHost: this.encode(null),
+      endpointPort: this.encode('*'),
+      isEndpointAddrRegex: this.encode(endpointType),
+      type: this.encode(RULE_TYPE_USER),
+      scope: this.encode(null),
+      action: this.encode(action),
+      creation: this.encode({ date: Date.now() / 1000 - APPLE_EPOCH_OFFSET }),
+      expiration: this.encode(null),
+    }
+    return this.addObject(this.archived(Object.keys(fields), Object.values(fields), 'Rule', ['Rule', 'NSObject']))
+  }
+
+  addGuard(signingId, path, authorities) {
+    const key = luluKey(signingId)
+    const csinfo = csInfo(signingId, authorities)
+    const rules = [
+      this.encodeRule(key, path, csinfo, ALLOWED_ENDPOINT_REGEX, RULE_ACTION_ALLOW, ENDPOINT_TYPE_REGEX),
+      this.encodeRule(key, path, csinfo, '*', RULE_ACTION_BLOCK, ENDPOINT_TYPE_EXACT),
+    ]
+    const entry = {
+      paths: this.encode({ set: [path] }),
+      rules: this.addObject(this.archived(['NS.objects'], [{ t: 'array', items: rules }], 'NSMutableArray', ['NSMutableArray', 'NSArray', 'NSObject'])),
+      signingInfo: this.encode(csinfo),
+    }
+    const entryUid = this.addObject(this.archived(['NS.keys', 'NS.objects'],
+      [{ t: 'array', items: Object.keys(entry).map((k) => this.encode(k)) }, { t: 'array', items: Object.values(entry) }],
+      'NSMutableDictionary', ['NSMutableDictionary', 'NSDictionary', 'NSObject']))
+    field(this.root, 'NS.keys').items.push(this.encode(key))
+    field(this.root, 'NS.objects').items.push(entryUid)
+  }
+
+  guardedKeys() {
+    return new Set(this.entries().map(([key]) => key)
+      .filter((key) => this.rulesOf(key).some((rule) => rule.endpointAddr === ALLOWED_ENDPOINT_REGEX)))
+  }
+
+  save(path) {
+    const out = ['<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      '<plist version="1.0">']
+    writeNode(this.archive, out)
+    out.push('</plist>')
+    const xmlPath = path + '.claude-netguard.xml'
+    const temporaryPath = path + '.claude-netguard.tmp'
+    $(out.join('\n')).writeToFileAtomicallyEncodingError(xmlPath, true, $.NSUTF8StringEncoding, null)
+    const converted = shell(`/usr/bin/plutil -convert binary1 -o ${quote(temporaryPath)} ${quote(xmlPath)} && /bin/chmod 644 ${quote(temporaryPath)} && /bin/mv -f ${quote(temporaryPath)} ${quote(path)}`)
+    fileManager.removeItemAtPathError(xmlPath, null)
+    if (converted === null) fail(`写规则文件失败：${path}`)
+  }
+}
+
+function sameJson(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** Exactly our two rules, with signing info LuLu will accept for the running binary. */
+function guardIsComplete(archive, key, authorities) {
+  const rules = archive.rulesOf(key)
+  if (rules.length !== 2) return false
+  const expected = csInfo(key.split(':')[0], authorities)
+  const [allow, block] = rules
+  return allow.endpointAddr === ALLOWED_ENDPOINT_REGEX && allow.action === RULE_ACTION_ALLOW
+    && allow.isEndpointAddrRegex === ENDPOINT_TYPE_REGEX && allow.endpointPort === '*'
+    && block.endpointAddr === '*' && block.endpointPort === '*' && block.action === RULE_ACTION_BLOCK
+    && rules.every((rule) => sameJson(rule.csInfo, expected))
+}
+
+// ---------- LuLu extension state ----------
+
+function luluVersion() {
+  return plistValue(LULU_APP_PATH + '/Contents/Info.plist', 'CFBundleShortVersionString')
+}
+
+function luluMajorVersion() {
+  const major = (luluVersion() || '0').split('.')[0]
+  return /^\d+$/.test(major) ? Number(major) : 0
+}
+
+/** 'activated enabled' if any listed LuLu extension is active, else the first state seen. */
+function extensionState() {
+  const output = shell('/usr/bin/systemextensionsctl list') || ''
+  const states = output.split('\n').filter((line) => line.includes(LULU_EXTENSION_ID))
+    .map((line) => (line.match(/\[([^\]]+)\]\s*$/) || [])[1]).filter(Boolean)
+  return states.includes('activated enabled') ? 'activated enabled' : states[0] || null
+}
+
+function extensionPid() {
+  const output = shell(`/usr/bin/pgrep -x ${LULU_EXTENSION_ID}`)
+  return output ? Number(output.trim().split(/\s+/)[0]) : null
+}
+
+/** LuLu reads rules and preferences from the current profile's directory when one is set. */
+function luluProfileDirectory() {
+  return plistValue(LULU_DEFAULT_PREFERENCES_PATH, 'currentProfile') || LULU_INSTALL_DIRECTORY
+}
+
+function luluRulesPath() {
+  return TEST_RULES_PATH || luluProfileDirectory() + '/rules.plist'
+}
+
+function luluRulesBackupPath() {
+  return luluRulesPath() + '.before-claude-netguard'
+}
+
+function luluPreference(key) {
+  return plistValue(luluProfileDirectory() + '/preferences.plist', key)
+}
+
+/**
+ * Allow rules LuLu checks alongside ours that would beat our '*:*' block.
+ *
+ * Global ('*') rules, directory ('/path/*') rules covering a Claude binary, and
+ * process-tree rules (a Claude parent such as a terminal is unknowable) are candidates
+ * for Claude's flows; an allow rule there that names an address or port is a partial or
+ * exact match, which LuLu prefers over our any-match block.
+ */
+function rulesThatCanOverrideGuard(archive, claudePaths) {
+  const risky = []
+  for (const [key] of archive.entries()) {
+    for (const rule of archive.rulesOf(key)) {
+      const path = rule.path || ''
+      const coversClaude = path.startsWith('/') && path.endsWith('/*') && claudePaths.some((p) => p.startsWith(path.slice(0, -1)))
+      const appliesBroadly = path === '*' || coversClaude || rule.scope === 2
+      const namesEndpoint = !(rule.endpointAddr === '*' && rule.endpointPort === '*')
+      if (appliesBroadly && namesEndpoint && rule.action === RULE_ACTION_ALLOW && !rule.isDisabled) {
+        risky.push(`${path} -> ${rule.endpointAddr}:${rule.endpointPort}`)
+      }
+    }
+  }
+  return risky
+}
+
+/** LuLu loads rules only at start; kill -9 so it cannot save its in-memory rules over ours. */
+function restartExtension() {
+  const oldPid = extensionPid()
+  if (oldPid) shell(`/bin/kill -9 ${oldPid}`)
+  for (let i = 0; i < 30; i++) {
+    delay(0.5)
+    const newPid = extensionPid()
+    if (newPid && newPid !== oldPid) return newPid
+  }
+  return null
+}
+
+// ---------- commands ----------
+
+function requireRoot(command) {
+  if (!TEST_RULES_PATH && !isRoot()) fail(`需要管理员权限，请运行：sudo claude-netguard ${command}`)
+}
+
+function requireLulu() {
+  if (TEST_RULES_PATH) return
+  if (!luluVersion() || !exists(luluRulesPath())) fail('没找到 LuLu。先安装 LuLu，打开一次并完成首次授权。')
+  if (luluMajorVersion() < MINIMUM_LULU_MAJOR_VERSION) fail(`LuLu ${luluVersion()} 太旧（3.x 在菜单栏程序没开时不过滤），请升级到 4.x。`)
+  if (extensionState() !== 'activated enabled') fail(`LuLu 系统扩展未启用（状态：${extensionState()}）。在「系统设置」里允许 LuLu 的系统扩展和网络过滤。`)
+}
+
+/**
+ * Passive mode, action allow: apps without a rule are allowed silently instead of LuLu
+ * popping an alert for every new app. Claude has explicit rules, which passive mode never
+ * overrides. Read by the extension at start, so set it before restartExtension().
+ */
+function ensurePassiveModeAllow() {
+  const preferencesPath = luluProfileDirectory() + '/preferences.plist'
+  if (luluPreference('passiveMode') === '1' || luluPreference('passiveMode') === 'true') return
+  const done = shell(['passiveMode 1', 'passiveModeAction 0', 'passiveModeRules 0']
+    .map((pair) => `/usr/bin/plutil -replace ${pair.split(' ')[0]} -integer ${pair.split(' ')[1]} ${quote(preferencesPath)}`).join(' && '))
+  if (done === null) fail(`改不了 LuLu 设置：${preferencesPath}`)
+  print('LuLu 已设为被动模式（没有规则的软件静默放行，不弹窗）；Claude 仍按下面的规则拦截。')
+}
+
+function writeRules(mutate, beforeRestart) {
+  const rulesPath = luluRulesPath()
+  const backupPath = luluRulesBackupPath()
+  const archive = new RulesArchive(rulesPath)
+  mutate(archive)
+  if (!exists(backupPath)) fileManager.copyItemAtPathToPathError(rulesPath, backupPath, null)
+  archive.save(rulesPath)
+  if (TEST_RULES_PATH) return
+  if (beforeRestart) beforeRestart()
+  const newPid = restartExtension()
+  if (!newPid) fail('规则已写入，但 LuLu 扩展没有自动重启。请打开一次 LuLu 或重启电脑。')
+  print(`LuLu 扩展已重启（pid ${newPid}），新规则已加载。`)
+}
+
+function commandInstall() {
+  requireRoot('install')
+  requireLulu()
+  const processes = discoverClaudeProcesses()
+  const ids = Object.keys(processes).sort()
+  writeRules((archive) => {
+    archive.remove(new Set(ids.map(luluKey).concat([...archive.guardedKeys()])))
+    for (const id of ids) archive.addGuard(id, processes[id].path, processes[id].authorities)
+  }, ensurePassiveModeAllow)
+  const archive = new RulesArchive(luluRulesPath())
+  const missing = ids.filter((id) => !guardIsComplete(archive, luluKey(id), processes[id].authorities))
+  if (missing.length) fail(`重启后规则不完整（LuLu 可能覆盖了规则文件）：${missing.join(', ')}。请重新运行 install。`)
+  print(`已为 ${ids.length} 个 Claude 进程写入规则：只放行回环和 198.18.0.0/15，其余拦截。`)
+  for (const id of ids) print(`  - ${id}`)
+}
+
+function commandUninstall() {
+  requireRoot('uninstall')
+  requireLulu()
+  let removed = []
+  writeRules((archive) => {
+    removed = [...archive.guardedKeys()].sort()
+    archive.remove(new Set(removed))
+  })
+  print(`已删除 ${removed.length} 个 Claude 进程的规则，Claude 恢复由 LuLu 默认策略处理。`)
+  print(`第一次 install 前的规则备份：${luluRulesBackupPath()}`)
+}
+
+function commandStatus() {
+  const problems = []
+  if (!TEST_RULES_PATH) {
+    const version = luluVersion()
+    print(`LuLu 版本：${version || '未安装'}`)
+    if (!version) problems.push('LuLu 未安装')
+    const state = extensionState()
+    print(`LuLu 系统扩展：${state || '未找到'}`)
+    if (state !== 'activated enabled') problems.push('LuLu 系统扩展未启用')
+    const pid = extensionPid()
+    print(`LuLu 扩展进程：${pid ? '运行中 pid ' + pid : '没在运行'}`)
+    if (!pid) problems.push('LuLu 扩展没在运行（此时不过滤）')
+    if (version && luluMajorVersion() < MINIMUM_LULU_MAJOR_VERSION) problems.push('LuLu 低于 4.x（3.x 在菜单栏程序没开时不过滤），请升级')
+    if (luluPreference('disabled') === 'true') problems.push('LuLu 被设成了禁用（preferences.plist disabled=1）')
+    const allowList = luluPreference('allowList')
+    if (luluPreference('useAllowList') === 'true' && allowList) {
+      problems.push(`LuLu 开了全局允许列表（${allowList}），列表里的地址在规则之前就放行，Claude 也能直连`)
+    }
+  }
+
+  if (exists(luluRulesPath())) {
+    const archive = new RulesArchive(luluRulesPath())
+    const processes = discoverClaudeProcesses()
+    for (const risky of rulesThatCanOverrideGuard(archive, Object.values(processes).map((p) => p.path))) {
+      problems.push(`这条全局/目录/进程树放行规则会盖过 Claude 的拦截规则：${risky}`)
+    }
+    print('Claude 进程规则：')
+    for (const id of Object.keys(processes).sort()) {
+      const complete = guardIsComplete(archive, luluKey(id), processes[id].authorities)
+      print(`  ${complete ? '✓' : '✗'} ${id}`)
+      if (!complete) problems.push(`${id} 缺少规则或签名信息不一致`)
+    }
+  }
+
+  if (problems.length) {
+    print('\n未受保护：')
+    for (const problem of problems) print(`  - ${problem}`)
+    throw new Exit(1, null)
+  }
+  print('\n已受保护：Claude 只能连本机代理和 Clash fake-ip。')
+}
+
+const COMMANDS = { install: commandInstall, status: commandStatus, uninstall: commandUninstall }
+
+function run(argv) {
+  try {
+    if (argv.length !== 1 || !(argv[0] in COMMANDS)) fail('用法：claude-netguard install | status | uninstall')
+    COMMANDS[argv[0]]()
+  } catch (error) {
+    if (!(error instanceof Exit)) throw error
+    if (error.message) printError(error.message)
+    $.exit(error.code)
+  }
+}

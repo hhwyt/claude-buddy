@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClaudeBuddy 全部画面</title>
+<style>
+body{margin:0;background:#efede9;font-family:-apple-system,"PingFang SC",sans-serif;color:#141413}
+header{position:sticky;top:0;z-index:5;background:rgba(239,237,233,.92);backdrop-filter:blur(8px);display:flex;align-items:center;gap:14px;padding:14px 28px;border-bottom:1px solid #e2dfda;flex-wrap:wrap}
+h1{font-size:18px;margin:0}
+.seg{display:inline-flex;background:#fff;border-radius:999px;padding:3px;box-shadow:0 0 0 1px #e2dfda}
+.seg button{border:0;background:none;padding:5px 14px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;color:#5f5e5a}
+.seg button.on{background:#141413;color:#fff}
+nav a{font-size:13px;color:#5f5e5a;text-decoration:none;margin-right:12px}
+nav a:hover{color:#141413}
+section{padding:8px 28px 4px}
+h2{font-size:15px;margin:22px 0 12px;color:#5f5e5a;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:22px}
+figure{margin:0}
+.frame{width:100%;aspect-ratio:1000/680;overflow:hidden;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.1),0 0 0 1px rgba(0,0,0,.06);background:#fff;position:relative}
+iframe{width:1000px;height:680px;border:0;transform-origin:0 0;position:absolute;left:0;top:0}
+figcaption{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;font-size:13px}
+figcaption a{color:#9e4527;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ClaudeBuddy 全部画面</h1>
+  <span class="seg" id="mode"><button data-p="day" class="on">白天</button><button data-p="night">晚上</button></span>
+  <nav id="toc"></nav>
+</header>
+<main id="main"></main>
+<script>
+const G = [
+  ['第一次打开', [
+    ['开始：复制提示词', 's=new'],
+  ]],
+  ['保护', [
+    ['保护中', 's=ok'],
+    ['有风险：DNS 泄露 + 快到期', 's=risk'],
+    ['未保护：Clash 没开', 's=off'],
+    ['已拦截：IP 漂移', 's=drift'],
+    ['时区不对', 's=tz'],
+    ['自有机房 IP', 's=dc'],
+    ['线路 IP 会变', 's=rotate'],
+  ]],
+  ['工具', [
+    ['环境检测：全部通过', 's=ok&r=tools'],
+    ['环境检测：有异常', 's=risk&r=tools'],
+    ['交给 AI 修复', 's=risk&r=tools&open=aifix'],
+  ]],
+  ['封号权重', [
+    ['IP 锁定中', 's=ok&r=learn'],
+    ['IP 在变', 's=rotate&r=learn'],
+  ]],
+  ['商城 · 社群 · 设置', [
+    ['商城', 's=ok&r=shop'],
+    ['社群', 's=ok&r=community'],
+    ['设置', 's=ok&r=settings'],
+  ]],
+  ['弹窗和提示', [
+    ['有新版本', 's=ok&open=update'],
+    ['强制升级', 's=ok&open=upgrade'],
+    ['断网', 's=ok&open=offline'],
+    ['报错', 's=ok&open=err'],
+  ]],
+];
+let pal = 'day';
+function draw() {
+  document.getElementById('toc').innerHTML = G.map(([g], i) => `<a href="#g${i}">${g}</a>`).join('');
+  document.getElementById('main').innerHTML = G.map(([g, items], i) => `<section id="g${i}"><h2>${g}</h2><div class="grid">${items.map(([name, q]) => {
+    const url = `prototype.html?pal=${pal}&${q}`;
+    return `<figure><div class="frame"><iframe loading="lazy" src="${url}&embed"></iframe></div><figcaption><span>${name}</span><a href="${url}" target="_blank">单独打开 ↗</a></figcaption></figure>`;
+  }).join('')}</div></section>`).join('');
+  fit();
+}
+function fit() { document.querySelectorAll('.frame').forEach((f) => { f.querySelector('iframe').style.transform = `scale(${f.clientWidth / 1000})`; }); }
+addEventListener('resize', fit);
+document.getElementById('mode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  pal = b.dataset.p; document.querySelectorAll('#mode button').forEach((x) => x.classList.toggle('on', x === b)); draw();
+});
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+#!/bin/sh
+# claude-buddy: ClaudeBuddy's command line for the user's AI (see ~/.claudebuddy/skill/SKILL.md). It runs ClaudeBuddy itself on
+# its own claude-buddy script; nothing else is accepted.
+APP="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+exec "$APP/Contents/MacOS/ClaudeBuddy" --run-script "$APP/Contents/Resources/app.asar/dist/cli/claude-buddy.js" "$@"

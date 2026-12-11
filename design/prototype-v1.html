@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClaudeBuddy 原型 v1</title>
+<style>
+/* Tokens: CodexBuddy ui/tokens.css 的结构，蓝色换成 Claude 橙 */
+:root {
+  --bg: #fff;
+  --side: #f9f9f9;
+  --line: #ededed;
+  --ink: #0d0d0d;
+  --ink-2: #5d5d5d;
+  --ink-3: #8f8f8f;
+  --on-ink: #fff;
+
+  /* Claude 橙，五档明度 */
+  --orange: #d97757;        /* 主橙（Claude Code）：选中、正在用、图标 */
+  --orange-fill: #c15f3c;   /* 按钮底色，白字够清楚 */
+  --orange-deep: #9e4527;   /* 悬停、橙色文字 */
+  --orange-light: #eba98f;  /* 进度环、描边 */
+  --orange-bg: #faece6;     /* 淡底 */
+  --orange-faint: #fdf6f3;  /* 最淡的底 */
+
+  --green: var(--orange);   /* 成功也用橙，不用绿 */
+  --green-bg: var(--orange-bg);
+  --amber: #c98a00;         /* 只表示有风险 */
+  --amber-bg: #fdf4dc;
+  --red: #e02e2a;           /* 只表示出错 */
+  --red-bg: #fde9e8;
+  --xhs: #ff2442;
+
+  --hover: rgba(0, 0, 0, 0.04);
+  --selected: rgba(0, 0, 0, 0.06);
+  --shadow: rgba(0, 0, 0, 0.12);
+  --scrim: rgba(0, 0, 0, 0.32);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --tracking: -0.01em;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 18px; --pill: 999px;
+  --side-width: 200px; --top-height: 52px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: #eceae6; font-family: var(--font); letter-spacing: var(--tracking); color: var(--ink); font-size: 14px; -webkit-font-smoothing: antialiased; }
+button { font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* 原型控制条（不是产品的一部分） */
+.proto { max-width: 1040px; margin: 18px auto 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); padding: 0 16px; }
+.proto b { color: var(--ink); }
+.seg { display: inline-flex; background: #fff; border-radius: var(--pill); padding: 3px; box-shadow: 0 0 0 1px var(--line); }
+.seg button { border: 0; background: none; padding: 5px 12px; border-radius: var(--pill); font-size: 12px; }
+.seg button.on { background: var(--ink); color: #fff; }
+
+/* 窗口 */
+.win { width: 1000px; max-width: calc(100% - 32px); height: 680px; margin: 0 auto 40px; background: var(--bg); border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.08); position: relative; user-select: none; }
+.shell { display: grid; grid-template-columns: var(--side-width) 1fr; height: 100%; }
+.side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px 12px; display: flex; flex-direction: column; }
+.lights { display: flex; gap: 8px; padding: 0 6px 22px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; padding: 4px 10px 18px; }
+.brand svg { width: 24px; height: 24px; }
+nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-item { text-align: left; background: none; border: 0; border-radius: var(--r-sm); padding: 8px 10px; display: flex; align-items: center; gap: 8px; }
+.nav-item:hover { background: var(--hover); }
+.nav-item.on { background: var(--selected); }
+.nav-item .dot { width: 7px; height: 7px; border-radius: 50%; margin-left: auto; }
+.side-foot { margin-top: auto; padding: 8px 10px; font-size: 12px; color: var(--ink-3); }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+header.top { height: var(--top-height); flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 12px; }
+.icon-btn { width: 32px; height: 32px; border: 0; background: none; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--ink-2); }
+.icon-btn:hover { background: var(--hover); }
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.page { flex: 1; overflow: auto; padding: 0 32px 32px; }
+.page h1 { font-size: 22px; font-weight: 600; margin: 0 0 16px; letter-spacing: -0.02em; }
+
+.btn { border-radius: var(--pill); padding: 8px 18px; border: 1px solid var(--line); background: var(--bg); white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--orange-fill); border-color: var(--orange-fill); color: var(--on-ink); }
+.btn.primary:hover { background: var(--orange-deep); border-color: var(--orange-deep); }
+.btn.small { padding: 4px 13px; font-size: 12px; font-weight: 500; }
+.btn.danger { color: var(--red); }
+.btn:disabled { opacity: .5; cursor: default; }
+.lnk { border: 0; background: none; padding: 0; color: var(--orange-deep); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.muted { color: var(--ink-3); }
+.panel { border-radius: 14px; box-shadow: 0 0 0 1px var(--line); padding: 18px 22px; margin-bottom: 14px; background: var(--bg); }
+.panel .ft { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* ---- 保护页 ---- */
+.hero { display: flex; align-items: center; gap: 28px; padding: 10px 8px 22px; }
+.shield { width: 132px; height: 148px; flex: none; position: relative; }
+.shield svg { width: 100%; height: 100%; overflow: visible; }
+.shield .body { transition: fill .4s, stroke .4s; stroke-width: 4; }
+.shield .mark { fill: none; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; transition: stroke .4s; }
+.shield .draw { stroke-dasharray: 120; stroke-dashoffset: 120; animation: draw .5s .1s ease-out forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.shield .ring { position: absolute; left: 50%; top: 50%; width: 168px; height: 168px; margin: -84px 0 0 -84px; border-radius: 50%; border: 3px solid var(--orange-bg); border-top-color: var(--orange); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.hero-text { flex: 1; min-width: 0; }
+.hero-text h2 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.02em; }
+.hero-text p { margin: 0 0 16px; color: var(--ink-2); line-height: 1.6; font-size: 15px; }
+.hero-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.hero-actions .muted { font-size: 12px; }
+.s-ok h2 { color: var(--ink); } .s-risk h2 { color: var(--amber); } .s-off h2 { color: var(--red); }
+
+.checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.check { border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--line); padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.check .t { font-weight: 600; font-size: 13px; }
+.check .v { font-size: 12px; color: var(--ink-2); margin-top: 2px; line-height: 1.5; }
+.check .act { margin-top: 8px; }
+.badge { width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; margin-top: 1px; }
+.b-ok { background: var(--green); } .b-risk { background: var(--amber); } .b-bad { background: var(--red); } .b-wait { background: var(--line); }
+.b-spin { border: 2px solid var(--orange-bg); border-top-color: var(--orange); animation: spin .8s linear infinite; background: none; }
+.b-info { background: var(--ink-3); }
+.check.bad { background: var(--red-bg); box-shadow: 0 0 0 1px #f6c8c6; }
+.check.risk { background: var(--amber-bg); box-shadow: 0 0 0 1px #f1dfae; }
+
+.order { display: flex; align-items: center; gap: 14px; }
+.order .ico { width: 38px; height: 38px; border-radius: 10px; background: var(--orange-bg); color: var(--orange-deep); display: grid; place-items: center; flex: none; }
+.order .ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.order .info { flex: 1; min-width: 0; }
+.order .info b { font-size: 14px; }
+.order .info div { font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+.days { display: inline-block; padding: 1px 8px; border-radius: var(--pill); font-size: 12px; font-weight: 600; background: var(--orange-bg); color: var(--orange-deep); margin-left: 6px; }
+.days.warn { background: var(--amber-bg); color: var(--amber); }
+.bar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--orange); border-radius: 4px; transition: width .6s; }
+
+.detail { border-radius: 14px; box-shadow: 0 0 0 1px var(--line); margin-bottom: 14px; overflow: hidden; }
+.detail-head { width: 100%; border: 0; background: none; text-align: left; padding: 14px 20px; display: flex; align-items: center; gap: 10px; }
+.detail-head:hover { background: var(--hover); }
+.detail-head .ft { font-size: 15px; font-weight: 600; }
+.detail-head .sum { margin-left: auto; font-size: 12px; color: var(--ink-2); }
+.detail-head .chev { width: 16px; height: 16px; transition: transform .25s; color: var(--ink-3); }
+.detail.open .chev { transform: rotate(90deg); }
+.detail-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s cubic-bezier(.2,.8,.2,1); }
+.detail.open .detail-body { grid-template-rows: 1fr; }
+.detail-inner { overflow: hidden; }
+.kv { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--line); font-size: 13px; }
+.kv .k { width: 130px; flex: none; color: var(--ink-2); }
+.kv .v { flex: 1; min-width: 0; }
+.kv .badge { width: 18px; height: 18px; font-size: 11px; margin: 0; }
+.score { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--line); }
+.score .num { font-size: 30px; font-weight: 650; color: var(--orange-deep); letter-spacing: -0.03em; }
+.score .meter { flex: 1; }
+.score .meter .bar { height: 8px; }
+.score .lab { font-size: 12px; color: var(--ink-2); margin-top: 6px; display: flex; justify-content: space-between; }
+.src { padding: 10px 20px 14px; font-size: 12px; color: var(--ink-3); border-top: 1px solid var(--line); }
+
+/* 保护页（做过减法） */
+.hero-c { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 40px; }
+.hero-c .shield { width: 150px; height: 168px; margin-bottom: 22px; }
+.hero-c h2 { font-size: 32px; margin: 0; letter-spacing: -0.02em; }
+.hero-c p { margin: 8px 0 0; color: var(--ink-2); font-size: 15px; }
+.hero-c .hero-actions { margin-top: 20px; }
+.ip-line { margin-top: 36px; font-size: 13px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
+.ip-line .warn { color: var(--amber); font-weight: 600; }
+.ip-line .lnk { margin-left: 8px; }
+.ip-line .sep { margin: 0 2px; }
+.s-risk h2 { color: var(--amber); } .s-off h2 { color: var(--red); }
+
+/* 拦截记录 */
+.kills .k-row { display: flex; gap: 12px; font-size: 13px; padding: 8px 0; border-top: 1px solid var(--line); }
+.kills .k-row:first-of-type { border-top: 0; }
+.kills .k-row time { color: var(--ink-3); width: 112px; white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
+.kills .k-row.new { animation: fade .4s; }
+.kills .k-row b { font-weight: 500; }
+/* 系统通知（模拟 macOS 通知横幅） */
+.notice { position: absolute; top: 12px; right: 12px; width: 330px; background: rgba(246,246,246,.96); backdrop-filter: blur(12px); border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.06); padding: 11px 13px; display: flex; gap: 10px; z-index: 70; animation: drop .35s cubic-bezier(.2,.8,.2,1); }
+@keyframes drop { from { transform: translateY(-16px); opacity: 0; } }
+.notice .ni { width: 34px; height: 34px; flex: none; border-radius: 8px; background: var(--orange); display: grid; place-items: center; }
+.notice .ni svg { width: 22px; height: 22px; }
+.notice b { font-size: 13px; display: block; }
+.notice span { font-size: 12px; color: var(--ink-2); display: block; margin-top: 2px; line-height: 1.45; }
+.notice small { font-size: 11px; color: var(--ink-3); margin-left: auto; }
+.mono { font-variant-numeric: tabular-nums; }
+
+/* ---- 工具 ---- */
+.tabs { display: inline-flex; gap: 2px; background: var(--side); border-radius: var(--pill); padding: 3px; box-shadow: 0 0 0 1px var(--line); margin-bottom: 18px; }
+.tab { border: 0; background: none; padding: 7px 16px; border-radius: var(--pill); color: var(--ink-2); }
+.tab.on { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px var(--shadow); }
+.tool-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.tool-head .txt { flex: 1; min-width: 0; }
+.tool-head .txt b { font-size: 16px; display: block; }
+.tool-head .txt span { font-size: 13px; color: var(--ink-2); display: block; margin-top: 4px; line-height: 1.5; }
+.tool-list { border-radius: 14px; box-shadow: 0 0 0 1px var(--line); overflow: hidden; margin-bottom: 14px; }
+.tool-list .kv:first-child { border-top: 0; }
+.tool-list .kv { padding: 12px 20px; }
+.tool-list .kv .k { width: 150px; }
+.tool-list .kv .sub { display: block; font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.ipq { display: flex; gap: 8px; margin-bottom: 14px; }
+.ipq .field { margin: 0; flex: 1; max-width: 280px; }
+.gauge { width: 112px; height: 112px; flex: none; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--orange) calc(var(--p) * 1%), var(--orange-bg) 0); position: relative; }
+.gauge::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--bg); }
+.gauge div { position: relative; text-align: center; }
+.gauge b { font-size: 30px; font-weight: 650; color: var(--orange-deep); letter-spacing: -0.03em; display: block; line-height: 1; }
+.gauge span { font-size: 12px; color: var(--ink-2); }
+.goto { font-size: 13px; color: var(--ink-2); margin: 2px 0 0; }
+
+/* ---- 设置 ---- */
+.set-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.set-row:first-of-type { border-top: 0; }
+.set-row .txt { flex: 1; min-width: 0; }
+.set-row .txt b { font-weight: 500; display: block; }
+.set-row .txt span { font-size: 12px; color: var(--ink-3); display: block; margin-top: 2px; line-height: 1.5; }
+.switch { width: 40px; height: 24px; border-radius: 12px; border: 0; background: #d6d6d6; position: relative; flex: none; transition: background .2s; padding: 0; }
+.switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s; }
+.switch.on { background: var(--orange); }
+.switch.on::after { transform: translateX(16px); }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: var(--pill); background: var(--green-bg); color: var(--green); font-weight: 600; }
+.tag.off { background: var(--red-bg); color: var(--red); }
+.spin-s { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--orange-bg); border-top-color: var(--orange); animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px; }
+
+/* ---- 社群 ---- */
+.community { height: 100%; display: flex; flex-direction: column; }
+.community-body { flex: 1; display: flex; align-items: center; justify-content: center; gap: 56px; text-align: center; flex-wrap: wrap; }
+.community-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.qr { width: 200px; height: 200px; border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--line); padding: 10px; background: #fff; }
+.community-line { font-size: 17px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 6px; }
+.xhs-chip { background: var(--xhs); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px; }
+.community-sub { font-size: 13px; color: var(--ink-2); margin: 4px 0 0; }
+
+/* 弹窗、提示 */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 50; animation: fade .2s; }
+@keyframes fade { from { opacity: 0; } }
+.dialog { background: var(--bg); border-radius: var(--r-lg); padding: 26px; width: 420px; max-width: calc(100% - 32px); box-shadow: 0 12px 40px var(--shadow); }
+.dialog h2 { margin: 0 0 10px; font-size: 19px; }
+.dialog p { margin: 0 0 6px; color: var(--ink-2); line-height: 1.7; }
+.dialog ul { margin: 6px 0; padding-left: 18px; color: var(--ink-2); line-height: 1.8; }
+.dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.toast { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 16px; border-radius: var(--pill); z-index: 60; font-size: 13px; animation: fade .2s; white-space: nowrap; }
+
+/* 隐私面板 */
+.secure { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -8px 0 30px var(--shadow); padding: 16px 18px; overflow: auto; z-index: 40; display: flex; flex-direction: column; gap: 6px; animation: slide .25s cubic-bezier(.2,.8,.2,1); }
+@keyframes slide { from { transform: translateX(30px); opacity: 0; } }
+.secure h2 { margin: 0; font-size: 17px; }
+.secure .ft { margin: 14px 0 2px; font-size: 13px; font-weight: 600; }
+.secure .kv2 { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; color: var(--ink-2); }
+.secure .kv2 b { color: var(--ink); font-weight: 500; }
+.secure .foot { margin-top: auto; padding-top: 14px; display: flex; gap: 8px; }
+
+/* 画中画 */
+.pip { position: absolute; right: 16px; bottom: 16px; width: 320px; height: 220px; background: var(--bg); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.22), 0 0 0 1px var(--line); z-index: 45; display: flex; flex-direction: column; overflow: hidden; transition: width .3s cubic-bezier(.2,.8,.2,1), height .3s cubic-bezier(.2,.8,.2,1); }
+.pip.big { width: 460px; height: 440px; }
+.pip-bar { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; background: var(--side); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.pip-bar .url { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pip-bar button { width: 24px; height: 24px; border: 0; background: none; border-radius: 6px; display: grid; place-items: center; font-size: 13px; color: var(--ink-2); }
+.pip-bar button:hover { background: var(--hover); }
+.pip-body { flex: 1; overflow: auto; padding: 16px; }
+.pip-body h3 { margin: 0 0 4px; font-size: 16px; }
+.pip-body p { margin: 0 0 12px; font-size: 12px; color: var(--ink-2); }
+.plan { display: flex; justify-content: space-between; align-items: center; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); padding: 10px 12px; margin-bottom: 8px; font-size: 13px; cursor: pointer; background: none; border: 0; width: 100%; text-align: left; }
+.plan.on { box-shadow: 0 0 0 2px var(--orange); background: var(--orange-faint); }
+.field { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin-bottom: 8px; }
+.pip-done { text-align: center; padding-top: 20px; }
+.pip-done .big-ok { width: 46px; height: 46px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; margin: 0 auto 10px; font-size: 24px; }
+.hl-logo { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 13px; margin-bottom: 12px; color: var(--ink); }
+.hl-logo i { width: 16px; height: 16px; border-radius: 4px; background: var(--ink); display: inline-block; }
+
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <b>原型控制（不是产品界面）</b>
+  <span>模拟情况：</span>
+  <div class="seg" id="scenarioSeg">
+    <button data-s="ok" class="on">一切正常</button>
+    <button data-s="risk">有风险（DNS 泄露 + 快到期）</button>
+    <button data-s="off">未保护（Clash 没开）</button>
+    <button data-s="drift">IP 漂移</button>
+    <button data-s="tz">时区不对</button>
+  </div>
+  <button class="btn small" id="launchSim">模拟：双击打开 Claude</button>
+</div>
+
+<div class="win" id="win">
+  <div class="shell">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="brand">
+        <svg viewBox="0 0 24 24"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6z" fill="var(--orange)"/><path d="m8.4 12.2 2.5 2.5 4.8-5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        ClaudeBuddy
+      </div>
+      <nav id="nav">
+        <button class="nav-item on" data-route="protect">保护<span class="dot" id="navDot"></span></button>
+        <button class="nav-item" data-route="tools">工具</button>
+        <button class="nav-item" data-route="settings">设置</button>
+        <button class="nav-item" data-route="community">社群</button>
+      </nav>
+      <div class="side-foot">ClaudeBuddy 0.1.0</div>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <button class="icon-btn" id="secureBtn" title="本机改动">
+          <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        </button>
+      </header>
+      <div class="page" id="page"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const win = $('#win');
+
+const state = {
+  route: 'protect',
+  scenario: 'ok',        // ok | risk | off | drift
+  status: 'ok',          // ok | risk | off | checking
+  checking: false,
+  progress: 0,           // how many detail rows have resolved during a check
+  lastCheck: '刚刚',
+  daysLeft: 18, expire: '2026-12-08', totalDays: 30,
+  toolTab: 'env', queryIp: '',
+  set: { autostart: true, guard: true, tzGate: true },
+  tzFixed: false,
+  driftFixed: false,
+  kills: [
+    { t: '11-16 07:14', r: '阻止启动 · 查不到出口 IP' },
+    { t: '11-15 02:04', r: '代理组被改动' },
+  ],
+  loggedIn: true,
+  dnsFixed: false, clashOn: true,
+};
+
+/* ---------- 数据：每种情况下检测出来的结果 ---------- */
+const TARGET_IP = '203.0.113.10';
+const DRIFT_IP = '198.51.100.77';
+function data() {
+  const off = !state.clashOn;
+  const drift = state.scenario === 'drift' && !state.driftFixed;
+  const dnsLeak = state.scenario === 'risk' && !state.dnsFixed;
+  const tzBad = state.scenario === 'tz' && !state.tzFixed;
+  const tzBlock = tzBad && state.set.tzGate;
+  const env = [
+    off ? { k: '出口 IP', v: '查不到', s: 'bad', fix: 'clash' }
+      : drift ? { k: '出口 IP', v: `${DRIFT_IP}（应为 ${TARGET_IP}）`, s: 'bad', fix: 'drift' }
+      : { k: '出口 IP', v: `${TARGET_IP} · 与订单一致`, s: 'ok' },
+    off ? { k: 'Clash Party', v: '未运行', s: 'bad', fix: 'clash' }
+        : { k: 'Clash Party', v: '规则模式 · TUN', s: 'ok' },
+    off ? { k: 'Claude 代理组', v: '—', s: 'wait' }
+      : drift ? { k: 'Claude 代理组', v: '被改成「美国-达拉斯 01」', s: 'bad', fix: 'drift' }
+      : { k: 'Claude 代理组', v: '已锁定住宅节点', s: 'ok' },
+    tzBad ? { k: '时区', v: 'Asia/Shanghai', s: state.set.tzGate ? 'bad' : 'risk', fix: 'tz' }
+          : { k: '时区', v: 'America/Los_Angeles', s: 'ok' },
+    { k: 'WebRTC', v: off ? '—' : '未泄露', s: off ? 'wait' : 'ok' },
+    dnsLeak ? { k: 'DNS', v: '泄露 · 114.114.114.114', s: 'bad', fix: 'dns' }
+            : { k: 'DNS', v: off ? '—' : '未泄露', s: off ? 'wait' : 'ok' },
+    { k: '系统语言', v: '中文', s: 'info' },
+  ];
+  const pure = off ? null : PURE_ROWS;
+  const rows = [
+    off ? { fix: 'clash', fixText: '打开 Clash Party' }
+      : drift ? { fix: 'drift', fixText: '一键修复' }
+      : tzBad ? { fix: 'tz', fixText: '改成洛杉矶时区' }
+      : dnsLeak ? { fix: 'dns', fixText: '一键修复' }
+      : !state.set.guard ? { fix: 'guard', fixText: '打开断网兜底' } : {},
+  ].filter((r) => r.fix);
+  return { env, pure, rows, dnsLeak, off, drift, tzBad, tzBlock };
+}
+function overall() {
+  const d = data();
+  if (d.off || d.drift || d.tzBlock) return 'off';
+  if (d.tzBad || d.dnsLeak || !state.set.guard || state.daysLeft <= 3) return 'risk';
+  return 'ok';
+}
+const canLaunch = () => overall() !== 'off';
+
+const PURE_ROWS = [
+  { k: '类型', v: '住宅', s: 'ok' },
+  { k: '原生 / 广播', v: '原生', s: 'ok' },
+  { k: '运营商', v: 'AS2914 · NTT', s: 'info' },
+  { k: '代理标记', v: '无', s: 'ok' },
+];
+
+/* ---------- 渲染 ---------- */
+const ICON = { ok: '✓', risk: '!', bad: '✕', info: 'i', wait: '' };
+const badge = (s) => `<span class="badge b-${s}">${ICON[s] ?? ''}</span>`;
+
+function shieldSvg(status) {
+  const c = { ok: ['var(--orange-bg)', 'var(--orange)', 'var(--orange-deep)'], risk: ['var(--amber-bg)', 'var(--amber)', 'var(--amber)'],
+              off: ['var(--red-bg)', 'var(--red)', 'var(--red)'], checking: ['var(--orange-faint)', 'var(--orange-light)', 'var(--orange-light)'] }[status];
+  const mark = status === 'ok' ? '<path class="mark draw" d="M42 76 58 92 90 58"/>'
+    : status === 'risk' ? '<path class="mark draw" d="M66 48v34M66 96v1"/>'
+    : status === 'off' ? '<path class="mark draw" d="M48 56 84 92M84 56 48 92"/>'
+    : '';
+  return `<div class="shield">${status === 'checking' ? '<div class="ring"></div>' : ''}
+    <svg viewBox="0 0 132 148"><path class="body" d="M66 6 12 26v42c0 34 23 60 54 72 31-12 54-38 54-72V26z" fill="${c[0]}" stroke="${c[1]}"/>
+    <g style="stroke:${c[2]}">${mark}</g></svg></div>`;
+}
+
+function renderProtect() {
+  const d = data();
+  const st = state.checking ? 'checking' : state.status;
+  const title = st === 'off' && (d.drift || d.tzBlock) ? '已拦截' : { ok: '保护中', risk: '有风险', off: '未保护', checking: '正在核对' }[st];
+  const line = {
+    ok: '',
+    risk: d.tzBad ? '时区不对' : d.dnsLeak ? 'DNS 泄露' : !state.set.guard ? '断网兜底已关' : `IP ${state.daysLeft} 天后到期`,
+    off: d.tzBlock ? '时区不对' : d.drift ? '出口 IP 漂移' : 'Clash Party 未运行',
+    checking: '',
+  }[st];
+  const fixable = d.rows.find((r) => r.fix);
+  const action = st === 'checking' || st === 'ok' ? ''
+    : fixable ? `<button class="btn primary" data-fix="${fixable.fix}">${fixable.fixText}</button>`
+    : '<button class="btn primary" data-act="renew">续费</button>';
+  const warn = state.daysLeft <= 3;
+  const ip = state.loggedIn
+    ? `<div class="ip-line">洛杉矶 <span class="mono">${TARGET_IP}</span><span class="sep">·</span><span class="${warn ? 'warn' : ''}">剩 ${state.daysLeft} 天</span>${action.includes('renew') ? '' : '<button class="lnk" data-act="renew">续费</button>'}</div>`
+    : '<div class="ip-line">还没绑定住宅 IP<button class="lnk" data-act="login">登录并绑定</button></div>';
+  return `<div class="hero-c s-${st}">
+    ${shieldSvg(st)}
+    <h2>${title}</h2>${line ? `<p>${line}</p>` : ''}
+    ${action ? `<div class="hero-actions">${action}</div>` : ''}
+    ${ip}
+  </div>`;
+}
+
+function renderTools() {
+  const d = data();
+  const env = state.toolTab === 'env';
+  const spinB = '<span class="badge b-spin" style="width:18px;height:18px"></span>';
+  const row = (r, i) => {
+    const s = state.checking ? (state.progress > i ? r.s : 'spin') : r.s;
+    return `<div class="kv"><span class="k">${r.k}</span><span class="v">${state.checking && s === 'spin' ? '' : r.v}</span>
+      ${s === 'spin' ? spinB : badge(s)}
+      ${!state.checking && r.fix ? `<button class="btn small" data-fix="${r.fix}">修复</button>` : ''}</div>`;
+  };
+  const tabs = `<div class="tabs"><button class="tab ${env ? 'on' : ''}" data-tab="env">Claude 环境检测</button><button class="tab ${env ? '' : 'on'}" data-tab="pure">IP 纯净度检测</button></div>`;
+  const btn = state.checking ? '<button class="btn primary" disabled>检测中</button>' : '<button class="btn primary" data-act="check">重新检测</button>';
+  if (env) {
+    const rows = [...d.env, d.off ? { k: 'claude.ai', v: '无法访问', s: 'bad' } : { k: 'claude.ai', v: '可访问 · 0.4s', s: 'ok' }];
+    const bad = rows.filter((r) => r.s === 'bad').length;
+    return `<h1>工具</h1>${tabs}
+      <div class="tool-head"><div class="txt"><b>${state.checking ? '检测中' : bad ? `${bad} 项异常` : '全部通过'}</b></div>${btn}</div>
+      <div class="tool-list">${rows.map(row).join('')}</div>`;
+  }
+  const head = `<div class="ipq"><input class="field" id="ipInput" placeholder="查其他 IP" value="${state.queryIp || ''}"><button class="btn" data-act="queryip">查询</button>
+    ${state.queryIp ? '<button class="lnk" data-act="myip">查我的 IP</button>' : ''}</div>`;
+  if (!d.pure && !state.queryIp) {
+    return `<h1>工具</h1>${tabs}${head}<div class="tool-list"><div class="kv"><span class="v muted">Clash Party 未运行</span>${!state.checking ? '<button class="btn small" data-fix="clash">打开</button>' : ''}</div></div>`;
+  }
+  const other = !!state.queryIp;
+  const rows = other ? [
+    { k: 'IP', v: state.queryIp, s: 'info' }, { k: '所在地', v: '美国', s: 'info' },
+    { k: '类型', v: '机房', s: 'bad' }, { k: '原生 / 广播', v: '广播', s: 'risk' },
+    { k: '代理标记', v: '有', s: 'risk' }, { k: '风险分', v: '66', s: 'risk' },
+  ] : [
+    { k: 'IP', v: TARGET_IP, s: 'info' }, { k: '所在地', v: '美国 · 洛杉矶', s: 'info' },
+    ...PURE_ROWS, { k: '风险分', v: '0', s: 'ok' },
+  ];
+  const p = state.checking ? 0 : other ? 35 : 92;
+  return `<h1>工具</h1>${tabs}${head}
+    <div class="tool-head"><div class="gauge" style="--p:${p}"><div><b>${state.checking ? '--' : p}</b><span>${state.checking ? '' : other ? '不纯净' : '极度纯净'}</span></div></div>
+      <div class="txt"></div>${btn}</div>
+    <div class="tool-list">${rows.map(row).join('')}</div>`;
+}
+
+function renderSettings() {
+  const sw = (k) => `<button class="switch ${state.set[k] ? 'on' : ''}" data-switch="${k}" aria-pressed="${state.set[k]}"></button>`;
+  const r = (title, right, sub) => `<div class="set-row"><div class="txt"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div>${right}</div>`;
+  return `<h1>设置</h1>
+    <div class="panel"><div class="ft">守卫</div>
+      ${r('状态', `<span class="tag ${canLaunch() ? '' : 'off'}">${canLaunch() ? '运行中' : '拦截中'}</span>`)}
+      ${r('目标 IP', `<span class="mono">${TARGET_IP}</span>`)}
+      ${r('时区不对时拦截 Claude', sw('tzGate'))}
+      ${r('断网兜底', sw('guard'))}
+      ${r('拦截记录', '<button class="btn small" data-act="killlog">查看</button>')}
+    </div>
+    <div class="panel"><div class="ft">通用</div>
+      ${r('开机自启', sw('autostart'))}
+      ${r('Clash Party', `<span class="muted" style="font-size:13px">${state.clashOn ? '已连接' : '未运行'}</span><button class="btn small" data-act="rewrite">重写规则</button>`)}
+      ${r('HumansLive', state.loggedIn ? '<span class="muted" style="font-size:13px">138****1234</span><button class="btn small" data-act="logout">退出</button>' : '<button class="btn small primary" data-act="login">登录</button>')}
+    </div>
+    <div class="panel"><div class="ft">关于</div>
+      ${r('版本 0.1.0', '<button class="btn small" data-act="update">检查更新</button>', '<span id="updMsg"></span>')}
+      ${r('导出日志', '<button class="btn small" data-act="log">导出</button>')}
+      ${r('一键还原', '<button class="btn small danger" data-act="restore">还原</button>')}
+    </div>`;
+}
+
+function qrSvg(seed) {
+  let s = seed, cells = '';
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const N = 25, u = 7.2;
+  const finder = (x, y) => `<rect x="${x*u}" y="${y*u}" width="${7*u}" height="${7*u}" fill="#000"/><rect x="${(x+1)*u}" y="${(y+1)*u}" width="${5*u}" height="${5*u}" fill="#fff"/><rect x="${(x+2)*u}" y="${(y+2)*u}" width="${3*u}" height="${3*u}" fill="#000"/>`;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const inF = (x < 8 && y < 8) || (x > N - 9 && y < 8) || (x < 8 && y > N - 9);
+    if (!inF && rnd() > 0.52) cells += `<rect x="${x*u}" y="${y*u}" width="${u}" height="${u}" fill="#000"/>`;
+  }
+  return `<svg class="qr" viewBox="0 0 ${N*u} ${N*u}">${cells}${finder(0,0)}${finder(N-7,0)}${finder(0,N-7)}</svg>`;
+}
+function renderCommunity() {
+  return `<div class="community"><h1>社群</h1><div class="community-body">
+    <div class="community-col">${qrSvg(7)}<p class="community-line">微信群</p><button class="lnk" data-act="copywx">复制微信号</button></div>
+    <div class="community-col">${qrSvg(31)}<p class="community-line"><span class="xhs-chip">小红书</span></p></div>
+  </div></div>`;
+}
+
+function render() {
+  const page = $('#page');
+  const top = page.scrollTop;
+  page.innerHTML = state.route === 'protect' ? renderProtect() : state.route === 'tools' ? renderTools() : state.route === 'settings' ? renderSettings() : renderCommunity();
+  if (state.keepScroll) page.scrollTop = top;
+  state.keepScroll = false;
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('on', b.dataset.route === state.route));
+  const st = state.checking ? 'checking' : state.status;
+  $('#navDot').style.background = { ok: 'var(--green)', risk: 'var(--amber)', off: 'var(--red)', checking: 'var(--orange-light)' }[st];
+}
+
+/* ---------- 交互 ---------- */
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; win.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+function notify(title, body) {
+  document.querySelectorAll('.notice').forEach((n) => n.remove());
+  const n = document.createElement('div'); n.className = 'notice';
+  n.innerHTML = `<div class="ni"><svg viewBox="0 0 24 24"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6z" fill="#fff"/></svg></div>
+    <div style="flex:1;min-width:0"><div style="display:flex"><b>${title}</b><small>现在</small></div><span>${body}</span></div>`;
+  win.appendChild(n); setTimeout(() => n.remove(), 4500);
+}
+function now() { const d = new Date(); return `11-20 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; }
+function logKill(r) { state.kills.unshift({ t: now(), r, fresh: true }); }
+function dialog({ title, body, ok, cancel = '取消', danger, onOk }) {
+  const s = document.createElement('div'); s.className = 'scrim';
+  s.innerHTML = `<div class="dialog" role="dialog" aria-modal="true"><h2>${title}</h2>${body}<div class="row">
+    ${cancel ? `<button class="btn" data-x>${cancel}</button>` : ''}<button class="btn primary" data-ok style="${danger ? 'background:var(--red);border-color:var(--red)' : ''}">${ok}</button></div></div>`;
+  win.appendChild(s);
+  s.addEventListener('click', (e) => {
+    if (e.target === s || e.target.hasAttribute('data-x')) s.remove();
+    if (e.target.hasAttribute('data-ok')) { s.remove(); onOk && onOk(); }
+  });
+}
+
+function runCheck(after) {
+  if (state.checking) return;
+  state.checking = true; state.progress = 0; state.keepScroll = true; render();
+  const total = 8;
+  const tick = () => {
+    state.progress++; state.keepScroll = true;
+    if (state.progress <= total) { render(); setTimeout(tick, 420); return; }
+    state.checking = false; state.status = overall(); state.lastCheck = '刚刚'; state.keepScroll = true; render();
+    after && after();
+  };
+  setTimeout(tick, 420);
+}
+
+function applyScenario(s) {
+  state.scenario = s;
+  state.clashOn = s !== 'off';
+  state.dnsFixed = false;
+  state.daysLeft = s === 'risk' ? 3 : 18;
+  state.expire = s === 'risk' ? '2026-11-23' : '2026-12-08';
+  state.set.guard = true;
+  state.route = 'protect';
+  document.querySelectorAll('#scenarioSeg button').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
+  state.driftFixed = false; state.tzFixed = false;
+  closePanels();
+  runCheck(() => {
+    if (s === 'drift') { logKill(`出口 IP 漂移 · ${DRIFT_IP}`); state.keepScroll = true; render(); notify('已拦截 Claude', `出口 IP 漂移 · ${DRIFT_IP}`); }
+    if (s === 'tz' && state.set.tzGate) { logKill('时区不对'); state.keepScroll = true; render(); notify('已拦截 Claude', '时区不对'); }
+    if (s === 'off') { logKill('Clash Party 未运行'); state.keepScroll = true; render(); notify('已拦截 Claude', 'Clash Party 未运行'); }
+  });
+}
+
+function fix(kind) {
+  if (kind === 'clash') {
+    toast('正在打开 Clash Party');
+    setTimeout(() => { state.clashOn = true; runCheck(() => toast('已恢复')); }, 900);
+  } else if (kind === 'dns') {
+    dialog({ title: '修复 DNS？', body: '<p>Claude 只用美国 DNS。改前自动备份。</p>', ok: '修复', onOk: () => { state.dnsFixed = true; runCheck(() => toast('已修复')); } });
+  } else if (kind === 'tz') {
+    dialog({ title: '改成洛杉矶时区？', body: '<p>需要输入电脑密码。</p>', ok: '修改', onOk: () => { state.tzFixed = true; runCheck(() => notify('已恢复', '时区已改成洛杉矶')); } });
+  } else if (kind === 'drift') {
+    dialog({ title: '改回住宅节点？', body: `<p>Claude 代理组：美国-达拉斯 01 → Claude-住宅</p>`, ok: '修复', onOk: () => { state.driftFixed = true; runCheck(() => notify('已恢复', `出口 IP ${TARGET_IP}`)); } });
+  } else if (kind === 'guard') {
+    state.set.guard = true; runCheck(() => toast('已打开'));
+  }
+}
+
+/* 画中画：续费 / 登录 / 换绑 */
+let pipEl = null;
+function closePip() { pipEl && pipEl.remove(); pipEl = null; }
+function openPip(mode) {
+  closePip();
+  pipEl = document.createElement('div'); pipEl.className = 'pip big';
+  const url = { renew: 'humanslive.ai/orders/HL-20261108-0042/renew', login: 'humanslive.ai/login?from=claudebuddy', rebind: 'humanslive.ai/orders?pick=claudebuddy' }[mode];
+  pipEl.innerHTML = `<div class="pip-bar"><span class="url">🔒 ${url}</span><button data-pip="size" title="缩小">▁</button><button data-pip="close" title="关闭">✕</button></div><div class="pip-body"></div>`;
+  $('.main').appendChild(pipEl);
+  const body = $('.pip-body', pipEl);
+  const logo = '<div class="hl-logo"><i></i>HumansLive</div>';
+  if (mode === 'renew') {
+    let pick = 0;
+    const plans = [['续 30 天', '¥28'], ['续 90 天', '¥78'], ['续 180 天', '¥148']];
+    const draw = () => {
+      body.innerHTML = `${logo}<h3>续费</h3><p>洛杉矶 · 203.0.113.10（示例价）</p>
+        ${plans.map((p, i) => `<button class="plan ${i === pick ? 'on' : ''}" data-plan="${i}"><span>${p[0]}</span><b>${p[1]}</b></button>`).join('')}
+        <button class="btn primary" data-pay style="width:100%;margin-top:6px">支付</button>`;
+    };
+    draw();
+    body.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-plan]'); if (p) { pick = +p.dataset.plan; draw(); }
+      if (e.target.closest('[data-pay]')) {
+        const add = [30, 90, 180][pick];
+        body.innerHTML = `${logo}<div class="pip-done"><div class="big-ok">✓</div><h3>支付成功</h3><button class="btn" data-pip="close">关闭</button></div>`;
+        state.daysLeft += add; state.totalDays = state.daysLeft;
+        state.expire = new Date(Date.parse('2026-11-20') + state.daysLeft * 864e5).toISOString().slice(0, 10);
+        state.status = overall(); state.keepScroll = true; render();
+        toast(`已续费，${state.expire} 到期`);
+      }
+    });
+  } else if (mode === 'login') {
+    body.innerHTML = `${logo}<h3>登录 HumansLive</h3>
+      <input class="field" placeholder="手机号" value="138 0000 1234"><input class="field" placeholder="验证码" value="246810">
+      <button class="btn primary" data-login style="width:100%">登录</button>`;
+    body.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-login]')) return;
+      state.loggedIn = true; closePip(); state.keepScroll = true; render();
+      toast('已登录并绑定');
+    });
+  } else {
+    body.innerHTML = `${logo}<h3>换绑订单</h3><p>一个订单只能绑一台电脑</p>
+      <button class="plan on" data-bind="0"><span>洛杉矶 · 203.0.113.10<br><small class="muted">HL-20261108-0042 · 正在用</small></span><b>剩 ${state.daysLeft} 天</b></button>
+      <button class="plan" data-bind="1"><span>纽约 · 23.94.xx.xx<br><small class="muted">HL-20261019-0017 · 绑在另一台电脑</small></span><b>剩 7 天</b></button>
+      <button class="btn primary" data-bindok style="width:100%;margin-top:6px">绑定到这台电脑</button>`;
+    let pick = 0;
+    body.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-bind]');
+      if (p) { pick = +p.dataset.bind; body.querySelectorAll('[data-bind]').forEach((b) => b.classList.toggle('on', b === p)); }
+      if (e.target.closest('[data-bindok]')) {
+        closePip();
+        if (pick === 0) toast('已绑定在本机');
+        else dialog({ title: '换绑到本机？', body: '<p>另一台电脑将无法使用 Claude。</p>', ok: '换绑',
+          onOk: () => { toast('已换绑'); runCheck(); } });
+      }
+    });
+  }
+}
+
+/* 隐私面板 */
+let secEl = null;
+function closePanels() { secEl && secEl.remove(); secEl = null; closePip(); }
+function openSecure() {
+  if (secEl) { secEl.remove(); secEl = null; return; }
+  secEl = document.createElement('div'); secEl.className = 'secure';
+  secEl.innerHTML = `<div class="row-between"><h2>本机改动</h2><button class="icon-btn" data-sx>✕</button></div>
+    <div class="ft">住宅代理</div>
+    <div class="kv2"><span>账号</span><b>hl_42•••••</b></div>
+    <div class="kv2"><span>密码</span><b>••••••••a8f2</b></div>
+    <div class="muted" style="font-size:12px">只存在本机钥匙串</div>
+    <div class="ft">改动</div>
+    <div class="kv2"><span>Clash Party</span><b>1 个代理组 · 12 条规则</b></div>
+    <div class="kv2"><span>LuLu 防火墙</span><b>3 条规则</b></div>
+    <div class="kv2"><span>启动守卫</span><b>1 个后台程序</b></div>
+    <div class="kv2"><span>开机自启</span><b>${state.set.autostart ? 'ClaudeBuddy' : '没有'}</b></div>
+    <div class="ft">联网</div>
+    <div class="kv2"><span>humanslive.ai</span><b>账号、订单</b></div>
+    <div class="kv2"><span>proxycheck.io · ipinfo.io</span><b>纯净度</b></div>
+    <div class="foot"><button class="btn small" data-sai>让 AI 检查</button><button class="btn small" data-ssrc>查看源代码</button></div>`;
+  $('.main').appendChild(secEl);
+  secEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-sx]')) { secEl.remove(); secEl = null; }
+    if (e.target.closest('[data-sai]')) toast('已复制，粘贴给 AI 即可');
+    if (e.target.closest('[data-ssrc]')) toast('打开源代码');
+  });
+}
+
+document.addEventListener('click', (e) => {
+  const nav = e.target.closest('.nav-item');
+  if (nav) { state.route = nav.dataset.route; closePanels(); render(); $('#page').scrollTop = 0; return; }
+  const seg = e.target.closest('#scenarioSeg button'); if (seg) return applyScenario(seg.dataset.s);
+  if (e.target.closest('#secureBtn')) return openSecure();
+  if (e.target.closest('#launchSim')) {
+    if (canLaunch()) return notify('Claude 已打开', `出口 IP ${TARGET_IP}`);
+    const why = data().drift ? `出口 IP 漂移 · ${DRIFT_IP}` : data().tzBlock ? '时区不对' : 'Clash Party 未运行';
+    logKill(`阻止启动 · ${data().drift ? '出口 IP 漂移' : data().tzBlock ? '时区不对' : 'Clash Party 未运行'}`);
+    if (state.route === 'protect') { state.keepScroll = true; render(); }
+    return notify('已阻止 Claude 启动', why);
+  }
+  const pipBtn = e.target.closest('[data-pip]');
+  if (pipBtn) { if (pipBtn.dataset.pip === 'close') closePip(); else pipEl.classList.toggle('big'); return; }
+
+  const go = e.target.closest('[data-go]'); if (go) { state.route = go.dataset.go; render(); $('#page').scrollTop = 0; return; }
+  const tb = e.target.closest('[data-tab]'); if (tb) { state.toolTab = tb.dataset.tab; render(); return; }
+  const fx = e.target.closest('[data-fix]'); if (fx) return fix(fx.dataset.fix);
+
+  const sw = e.target.closest('[data-switch]');
+  if (sw) {
+    const k = sw.dataset.switch;
+    if (k === 'guard' && state.set.guard) {
+      return dialog({ title: '关闭断网兜底？', body: '<p>代理断开时，Claude 会用真实 IP 直连。</p>', ok: '关闭', cancel: '取消', danger: true,
+        onOk: () => { state.set.guard = false; state.status = overall(); state.keepScroll = true; render(); toast('已关闭'); } });
+    }
+    state.set[k] = !state.set[k]; state.status = overall(); state.keepScroll = true; render();
+    toast({ autostart: state.set.autostart ? '已开启' : '已关闭', guard: '断网兜底已打开', tzGate: state.set.tzGate ? '已开启' : '已关闭' }[k]);
+    return;
+  }
+
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  switch (a.dataset.act) {
+    case 'check': return runCheck(() => toast({ ok: '全部通过', risk: '有风险', off: '未保护' }[state.status]));
+    case 'queryip': {
+      const v = $('#ipInput').value.trim();
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return toast('IP 格式不对');
+      state.queryIp = v; return runCheck(() => 0);
+    }
+    case 'myip': state.queryIp = ''; return runCheck();
+    case 'renew': return openPip('renew');
+    case 'login': return openPip('login');
+    case 'rebind': return openPip('rebind');
+    case 'rewrite': a.innerHTML = '<span class="spin-s"></span>'; setTimeout(() => { render(); toast('已重写'); }, 900); return;
+    case 'logout': return dialog({ title: '退出登录？', body: '<p>住宅 IP 不受影响。</p>', ok: '退出',
+      onOk: () => { state.loggedIn = false; render(); toast('已退出'); } });
+    case 'update': $('#updMsg').innerHTML = '<span class="spin-s"></span>'; setTimeout(() => { $('#updMsg').textContent = '已是最新'; }, 1000); return;
+    case 'killlog': return dialog({ title: '拦截记录', cancel: '', ok: '关闭',
+      body: `<div class="kills">${state.kills.map((k) => `<div class="k-row"><time>${k.t}</time><b>${k.r}</b></div>`).join('')}</div>` });
+    case 'log': return toast('已保存到「下载」');
+    case 'copywx': return toast('已复制微信号');
+    case 'restore': return dialog({ title: '一键还原？', body: '<p>删除 ClaudeBuddy 加的规则和守卫。Claude 与 Clash Party 保留。</p>', ok: '还原', danger: true, onOk: () => { state.set.guard = false; state.set.autostart = false; state.status = overall(); render(); toast('已还原'); } });
+  }
+});
+
+render();
+</script>
+</body>
+</html>
